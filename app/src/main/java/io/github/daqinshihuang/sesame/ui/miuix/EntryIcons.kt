@@ -3,6 +3,8 @@ package io.github.daqinshihuang.sesame.ui.miuix
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,36 @@ internal val OpenInAppIcon: ImageVector by lazy {
             lineTo(10.85f, 11.4f)
             lineTo(8.5f, 11.4f)
             close()
+        }
+    }.build()
+}
+
+/**
+ * 日志「收拢 / 展开」双箭头图标：两枚向下的圆头细线 chevron。
+ *
+ * <p>基础形态朝下（已收拢、点击展开），旋转 180° 后朝上（展开中、点击收拢），
+ * 双箭头暗示「全部轮次」一次性收放，比单箭头更贴合按轮查看的语义。
+ */
+internal val LogDoubleChevronDown: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "LogDoubleChevronDown",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            moveTo(4.5f, 6.5f)
+            lineTo(12f, 14f)
+            lineTo(19.5f, 6.5f)
+            moveTo(4.5f, 12.5f)
+            lineTo(12f, 20f)
+            lineTo(19.5f, 12.5f)
         }
     }.build()
 }

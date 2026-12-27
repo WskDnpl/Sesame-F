@@ -866,7 +866,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                             actions = {
                                 // 按轮查看时提供一键收拢/展开:折叠后只剩各轮标题行,便于快速定位轮次
                                 if (viewMode == LogViewMode.BY_RUN) {
-                                    // 单个向下箭头：展开态向上（可收拢），收拢态向下（可展开），切换时平滑旋转
+                                    // 双箭头：展开态朝上（点击收拢），收拢态朝下（点击展开），切换时平滑旋转
                                     val collapseArrow by animateFloatAsState(
                                         targetValue = if (collapseAll) 0f else 180f,
                                         animationSpec = tween(200),
@@ -874,7 +874,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                                     )
                                     IconButton(onClick = { collapseAll = !collapseAll }) {
                                         Icon(
-                                            imageVector = Icons.Filled.KeyboardArrowDown,
+                                            imageVector = LogDoubleChevronDown,
                                             contentDescription = if (collapseAll) "展开" else "收拢",
                                             tint = MiuixTheme.colorScheme.onBackground,
                                             modifier = Modifier.rotate(collapseArrow)
