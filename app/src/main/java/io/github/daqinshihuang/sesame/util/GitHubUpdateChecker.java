@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 /**
  * GitHub 更新检测（同步自上游 Sesame-GR v2.0.3）。
- * <p>拉取本仓库（Daqinshihuang/Sesame-F）的最新 Release，与当前版本号比较：
+ * <p>拉取本仓库（WskDnpl/Sesame-F）的最新 Release，与当前版本号比较：
  * 有新版时回调界面，在首页横幅正中显示「有新版」，「新版下载」直接打开最新通用版 APK
  * 的下载地址，「最近更新」打开最新 Release 页面。
  * <p>版本号形如 {@code 2.1.0-beta.12}：{@code -beta.N}/{@code -pre.N} 视为正式版之前的预发布段，
@@ -28,10 +28,10 @@ public final class GitHubUpdateChecker {
 
     /** 本仓库的 GitHub 地址；发版改仓库时只改这里 */
     private static final String RELEASES_API =
-            "https://api.github.com/repos/Daqinshihuang/Sesame-F/releases?per_page=20";
+            "https://api.github.com/repos/WskDnpl/Sesame-F/releases?per_page=20";
 
     private static final String FALLBACK_RELEASES_URL =
-            "https://github.com/Daqinshihuang/Sesame-F/releases/latest";
+            "https://github.com/WskDnpl/Sesame-F/releases/latest";
 
     /**
      * GitHub API 对 User-Agent 挑剔：缺失或异常 UA 直接 403。

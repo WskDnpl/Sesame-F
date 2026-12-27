@@ -269,7 +269,7 @@ fun UpdateDialogHost(activity: ComponentActivity) {
     }
 }
 
-private const val GitHubReleasePage = "https://github.com/Daqinshihuang/Sesame-F/releases/latest"
+private const val GitHubReleasePage = "https://github.com/WskDnpl/Sesame-F/releases/latest"
 
 @Composable
 private fun DialogHeader(title: String, subtitle: String) {

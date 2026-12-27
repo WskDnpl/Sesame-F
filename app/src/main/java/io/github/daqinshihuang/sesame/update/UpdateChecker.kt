@@ -12,9 +12,9 @@ import java.util.concurrent.TimeUnit
 /** 从 GitHub Releases 读取最新版本信息与校验信息。 */
 object UpdateChecker {
 
-    const val RELEASES_PAGE = "https://github.com/Daqinshihuang/Sesame-F/releases/latest"
+    const val RELEASES_PAGE = "https://github.com/WskDnpl/Sesame-F/releases/latest"
     private const val RELEASES_API =
-        "https://api.github.com/repos/Daqinshihuang/Sesame-F/releases?per_page=20"
+        "https://api.github.com/repos/WskDnpl/Sesame-F/releases?per_page=20"
 
     private val client: OkHttpClient by lazy {
         HttpClientProvider.newBuilder()

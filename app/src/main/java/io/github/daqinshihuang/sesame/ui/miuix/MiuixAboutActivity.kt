@@ -152,7 +152,7 @@ fun AboutScreen(activity: MiuixAboutActivity) {
                 )
                 ArrowPreference(
                     title = "在 GitHub 查看源码",
-                    onClick = { openWebUrl(activity, "https://github.com/Daqinshihuang/Sesame-F") }
+                    onClick = { openWebUrl(activity, "https://github.com/WskDnpl/Sesame-F") }
                 )
                 ArrowPreference(
                     title = "检查更新",

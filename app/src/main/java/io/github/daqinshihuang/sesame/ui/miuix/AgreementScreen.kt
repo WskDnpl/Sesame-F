@@ -98,7 +98,7 @@ private val TERMS: List<Term> = listOf(
     ),
     Term(
         "权利通知",
-        "如认为本项目内容侵犯了你的合法权益，请通过 **https://github.com/Daqinshihuang/Sesame-F/issues** 提交权利通知；上游作者与版权信息保留在各源文件及上游仓库中。"
+        "如认为本项目内容侵犯了你的合法权益，请通过 **https://github.com/WskDnpl/Sesame-F/issues** 提交权利通知；上游作者与版权信息保留在各源文件及上游仓库中。"
     )
 )
 

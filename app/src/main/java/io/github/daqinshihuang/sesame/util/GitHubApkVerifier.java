@@ -24,7 +24,7 @@ public final class GitHubApkVerifier {
 
     private static final String TAG = "GitHubApkVerifier";
     private static final String RELEASE_DOWNLOAD_BASE =
-            "https://github.com/Daqinshihuang/Sesame-F/releases/download/";
+            "https://github.com/WskDnpl/Sesame-F/releases/download/";
 
     private GitHubApkVerifier() {
     }
