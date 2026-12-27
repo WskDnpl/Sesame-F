@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 自适应图标前景：双叶树 + 土壤 + 小鸡，配橙色开口环与托手弧。
-     图形按 62% 比例居中，落在系统 66dp 安全区内，圆形/方形遮罩都不会切到主体。 -->
+<!-- 自适应图标前景：橙色圆角方形 + 白色圆环 + 树/鱼/小鸡/水波，与纯橙背景无缝衔接。
+     主体位于系统安全区内，圆形/圆角方形/水滴遮罩都不会切到内容。 -->
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
     android:src="@drawable/ic_launcher_foreground_art"
     android:gravity="fill"
