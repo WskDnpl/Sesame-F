@@ -72,13 +72,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -91,7 +88,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.daqinshihuang.sesame.util.FileUtil
@@ -701,15 +697,10 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         filteredEntries.asReversed()
     }
 
-    // 沉浸式液玻头：顶栏 + 搜索作为一层磨砂玻璃覆盖在列表之上，
-    // 列表滚动时内容从玻璃下方穿过。列表单独录制到 logBackdrop 供玻璃头采样，
-    // 玻璃头自身不被录制，避免采样到自己。
+    // 透明悬浮头：顶栏 + 分类条无独立背景，直接覆盖在列表之上，
+    // 因此不再需要为玻璃头录制列表采样层。
     val density = LocalDensity.current
     LaunchedEffect(context) { LiquidGlass.ensureLoaded(context) }
-    // 是否需要把列表录进玻璃头的背景层：低版本/低端机不做采样，
-    // 顶栏退化成不透明表面色，省掉每帧整表录制（滑动掉帧的主要来源）
-    val glassActive = LiquidGlass.effectiveLevel != GlassLevel.OFF && LiquidGlass.backdropSampling
-    val logBackdrop = rememberGraphicsLayer()
     var headerPx by remember { mutableIntStateOf(0) }
     val headerDp = with(density) { headerPx.toDp() }
     // standalone 模式由组件自己处理底部系统导航栏 inset；embedded 由外层 bottomInset 负责
@@ -724,28 +715,8 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            // ── 底层：可滚动内容（录制供玻璃头采样），顶部预留 headerDp ──
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        // 滚动/甩动期间跳过重录整表到图形层：每帧 record 整个可滚动列表是
-                        // 滑动卡顿的主因（2.9.0 之前无玻璃头录制故更顺）。滚动中直接画内容，
-                        // 玻璃头采样停留在滚动前的画面；手指抬起、滚动结束后下一帧自动重录刷新。
-                        if (glassActive && !listState.isScrollInProgress && !quickScrolling) {
-                            logBackdrop.record(
-                                density = this@drawWithContent,
-                                layoutDirection = layoutDirection,
-                                size = IntSize(size.width.toInt(), size.height.toInt())
-                            ) {
-                                this@drawWithContent.drawContent()
-                            }
-                            drawLayer(logBackdrop)
-                        } else {
-                            drawContent()
-                        }
-                    }
-            ) {
+            // ── 底层：可滚动内容，顶部预留 headerDp ──
+            Box(Modifier.fillMaxSize()) {
                 // ── 日志列表 ────────────────────────────────────────────
                 if (filteredEntries.isEmpty()) {
                     Box(
@@ -831,9 +802,10 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                         .fillMaxHeight()
                 )
             }
-            // ── 上层：沉浸式玻璃头（顶栏 + 分类条 + 条数 + 搜索）──
-            GlassSurface(
-                backdrop = if (glassActive) logBackdrop else null,
+            // ── 上层：透明悬浮头（顶栏 + 分类条 + 条数 + 搜索）──
+            // 不再绘制独立的玻璃/实色背景，标题与分类直接浮在页面背景之上，
+            // 消除状态栏与日志列表之间那条明显的色块分界。
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
