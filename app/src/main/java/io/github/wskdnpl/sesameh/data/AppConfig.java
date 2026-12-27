@@ -71,6 +71,8 @@ public class AppConfig {
     private java.util.Map<String, Boolean> moduleLogFlags = new java.util.HashMap<>();
     /** 日志顶部分类顺序，保存 LogTab.name 的逗号分隔列表；新分类自动追加。 */
     private String logTabOrder = "";
+    /** 日志默认显示页，保存 LogTab.name；为空或对应分类已关闭时回退到第一个启用的分类。 */
+    private String defaultLogTab = "";
     /** 黑名单重置：到达指定周期的 00:00 后，清空所有账号配置中的黑名单勾选项 */
     private Boolean blacklistResetEnabled = false;
     private Integer blacklistResetDays = 1;
@@ -286,6 +288,9 @@ public class AppConfig {
 
     public String getLogTabOrder() { return logTabOrder; }
     public void setLogTabOrder(String value) { logTabOrder = value; }
+
+    public String getDefaultLogTab() { return defaultLogTab; }
+    public void setDefaultLogTab(String value) { defaultLogTab = value == null ? "" : value; }
 
     public boolean isModuleLogEnabled(String code) {
         Boolean value = moduleLogFlags == null ? null : moduleLogFlags.get(code);

@@ -217,8 +217,17 @@ enum class LogTab(val label: String, val types: List<LogType>) {
         /** 当前启用的分类，顺序与 orderedEntries 一致。 */
         val enabledEntries: List<LogTab> get() = orderedEntries.filter { it.enabled }
 
-        /** 默认打开的日志分类：分类栏中第一个启用的页面（通常是「总记录」）。 */
-        val defaultEntry: LogTab get() = enabledEntries.firstOrNull() ?: TOTAL
+        /**
+         * 默认打开的日志分类：优先「日志开关」里指定的已启用分类；
+         * 未指定或该分类已被关闭时回退到分类栏中第一个启用的页面。
+         */
+        val defaultEntry: LogTab
+            get() {
+                val preferred = AppConfig.INSTANCE.defaultLogTab?.let { name ->
+                    entries.firstOrNull { it.name == name && it.enabled }
+                }
+                return preferred ?: enabledEntries.firstOrNull() ?: TOTAL
+            }
 
         /** 默认日志类型，供各入口未指定分类时使用。 */
         fun defaultLogType(): LogType = defaultEntry.types.firstOrNull() ?: LogType.TOTAL

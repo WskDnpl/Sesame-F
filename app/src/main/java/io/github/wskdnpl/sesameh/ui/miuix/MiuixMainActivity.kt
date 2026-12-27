@@ -1156,7 +1156,13 @@ fun LogRecordSettings(
 ) {
     val context = LocalContext.current
     val clearLogAsync = rememberLogClearer()
+    var showDefaultTabPicker by remember { mutableStateOf(false) }
     CardColumn {
+        ArrowPreference(
+            title = "默认显示页",
+            summary = LogTab.defaultEntry.label,
+            onClick = { showDefaultTabPicker = true }
+        )
         ModuleLogSwitch(LogType.TOTAL, "所有模块的结果汇总", onReloadConfig, onOpenLog, clearLogAsync)
         var forest by remember { mutableStateOf(AppConfig.INSTANCE.enableForestLog ?: true) }
         LogSwitchRow("森林记录", forest, onClick = { onOpenLog(LogType.FOREST) }) {
@@ -1236,6 +1242,61 @@ fun LogRecordSettings(
             saveAppConfigOrToast(context)
             onReloadConfig()
             if (!it) clearLogAsync("runtime")
+        }
+    }
+    if (showDefaultTabPicker) {
+        DefaultLogTabDialog(
+            current = LogTab.defaultEntry,
+            onSelect = { tab ->
+                AppConfig.INSTANCE.defaultLogTab = tab.name
+                saveAppConfigOrToast(context)
+                onReloadConfig()
+                showDefaultTabPicker = false
+            },
+            onDismiss = { showDefaultTabPicker = false }
+        )
+    }
+}
+
+/** 默认显示页单选弹窗：只列出当前已开启的日志分类，关闭的分类不会出现。 */
+@Composable
+private fun DefaultLogTabDialog(
+    current: LogTab,
+    onSelect: (LogTab) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        GlassDialogCard(contentPadding = PaddingValues(vertical = 10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "默认显示页",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    fontWeight = FontWeight.Bold,
+                    color = MiuixTheme.colorScheme.onBackground
+                )
+                Text(
+                    "仅列出已开启的日志分类",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+                LogTab.enabledEntries.forEach { tab ->
+                    RadioButtonPreference(
+                        title = tab.label,
+                        selected = tab == current,
+                        onClick = { onSelect(tab) }
+                    )
+                }
+                Text(
+                    "完成",
+                    color = MiuixTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 22.dp, vertical = 14.dp)
+                )
+            }
         }
     }
 }
