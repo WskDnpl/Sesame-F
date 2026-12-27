@@ -195,6 +195,9 @@ public class NotificationUtil {
                 foregroundMode = false;
                 manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, mNotification);
             }
+            // 新一轮 start() 重新以基础间隔巡检，并允许立即输出一次状态日志
+            selfHealFailures = 0;
+            lastSelfHealLogKey = null;
             scheduleStartupWatchdog();
             scheduleSelfHealWatchdog();
         } catch (Exception e) {
@@ -232,27 +235,76 @@ public class NotificationUtil {
         }
     }
 
-    /** 常驻通知自愈巡检间隔：国产 ROM 的「一键清理」会连前台服务通知一起清掉。 */
+    /** 常驻通知自愈巡检基础间隔：国产 ROM 的「一键清理」会连前台服务通知一起清掉。 */
     private static final long SELF_HEAL_INTERVAL_MS = 20_000L;
+    /** 自愈日志最小间隔：连续失败时不再每 20 秒刷屏，除非失败原因发生变化。 */
+    private static final long SELF_HEAL_LOG_MIN_INTERVAL_MS = 5 * 60_000L;
+    /** 连续判定通知缺失的次数，用于巡检退避（权限/渠道异常时避免无意义重发）。 */
+    private static int selfHealFailures = 0;
+    private static long lastSelfHealLogTime = 0L;
+    private static String lastSelfHealLogKey = null;
+
+    /** 宿主通知总开关或常驻渠道被关闭时返回原因，正常返回 null。 */
+    private static String notificationBlockReason() {
+        NotificationManager manager = mNotifyManager;
+        if (manager == null) {
+            return "宿主通知服务不可用";
+        }
+        if (!manager.areNotificationsEnabled()) {
+            return "宿主（支付宝）通知权限未开启";
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = manager.getNotificationChannel(CHANNEL_ID);
+            if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                return "「芝麻粒-H 常驻通知」渠道被关闭";
+            }
+        }
+        return null;
+    }
+
+    /** 按原因限频输出自愈日志：原因不变时最多每 5 分钟一条。 */
+    private static void logSelfHealState(String key, String message) {
+        long now = System.currentTimeMillis();
+        if (!key.equals(lastSelfHealLogKey) || now - lastSelfHealLogTime >= SELF_HEAL_LOG_MIN_INTERVAL_MS) {
+            lastSelfHealLogKey = key;
+            lastSelfHealLogTime = now;
+            Log.i("NotificationUtil", message);
+        }
+    }
 
     /**
      * 通知被清掉后自动补发。
      * <p>realme / ColorOS / MIUI 的「全部清除」按钮并不遵守 ongoing 标记，会把前台服务通知一起摘掉，
      * 表现就是「下拉通知栏挂不住，一点 X 就没了」。系统没有「通知被删除」的可靠回调
-     * （NotificationListenerService 需要额外授权），这里改成每 20 秒查一次本应用活跃通知，
-     * 发现常驻通知不在了就按当前标题正文重新发布，通知栏会在一个巡检周期内自动恢复。
+     * （NotificationListenerService 需要额外授权），这里定期查一次本应用活跃通知，
+     * 发现常驻通知不在了就按当前标题正文重新发布。
+     * <p>只以「通知是否真的不在」作为补发依据，不再把 {@code !foregroundMode} 当作缺失；
+     * 权限/渠道被关时直接停止巡检并给出明确原因，连续失败则逐步拉长间隔并对日志限频。
      */
     private static final Runnable selfHealWatchdog = () -> {
         boolean keepWatching = true;
         try {
-            if (!wantsPersistentNotification()) {
+            String blocked = notificationBlockReason();
+            if (blocked != null) {
+                // 通知权限或渠道被关：重发多少次都不会显示，停止巡检，只给一条明确提示
+                keepWatching = false;
+                logSelfHealState("blocked:" + blocked, "常驻通知不可用：" + blocked + "，请在系统设置中开启通知权限");
+            } else if (!wantsPersistentNotification()) {
                 // 用户已关闭「状态栏禁删」且没走前台服务：不再补发，也不再排下一次巡检
                 keepWatching = false;
-            } else if (!foregroundMode || !isNotificationAlive()) {
-                // 两种情况都要重新确立：通知被「一键清理」摘掉了；或上一次 startForeground 失败
-                // 退回成了普通通知（realme / ColorOS 会把这种普通通知一起清掉）。
-                Log.i("NotificationUtil", "常驻通知缺失或已降级，重新发布");
-                republish();
+            } else if (!isNotificationAlive()) {
+                String error = republish();
+                selfHealFailures++;
+                if (error != null) {
+                    logSelfHealState("error:" + error, "常驻通知重发失败：" + error);
+                } else {
+                    logSelfHealState("republish", "常驻通知缺失，已重新发布");
+                }
+            } else if (selfHealFailures > 0) {
+                // 通知已恢复，重置退避计数
+                selfHealFailures = 0;
+                lastSelfHealLogKey = null;
+                Log.i("NotificationUtil", "常驻通知已恢复");
             }
         } catch (Throwable t) {
             Log.err("NotificationUtil", "selfHealWatchdog err:", t);
@@ -262,10 +314,20 @@ public class NotificationUtil {
         }
     };
 
+    private static long selfHealInterval() {
+        if (selfHealFailures >= 6) {
+            return 5 * 60_000L;
+        }
+        if (selfHealFailures >= 3) {
+            return 60_000L;
+        }
+        return SELF_HEAL_INTERVAL_MS;
+    }
+
     private static void scheduleSelfHealWatchdog() {
         try {
             watchdogHandler.removeCallbacks(selfHealWatchdog);
-            watchdogHandler.postDelayed(selfHealWatchdog, SELF_HEAL_INTERVAL_MS);
+            watchdogHandler.postDelayed(selfHealWatchdog, selfHealInterval());
         } catch (Throwable ignored) {
         }
     }
@@ -279,7 +341,7 @@ public class NotificationUtil {
 
     /** 只有「前台服务通知」或用户主动开启「状态栏禁删」时才需要常驻并自愈。 */
     private static boolean wantsPersistentNotification() {
-        if (context == null) {
+        if (context == null || mNotifyManager == null || builder == null) {
             return false;
         }
         return (context instanceof Service) || foregroundMode
@@ -311,12 +373,16 @@ public class NotificationUtil {
         }
     }
 
-    /** 按当前标题正文重新发布常驻通知（不重置进度文案，区别于 start()）。 */
-    private static void republish() {
+    /**
+     * 按当前标题正文重新发布常驻通知（不重置进度文案，区别于 start()）。
+     *
+     * @return {@code null} 表示发布成功，否则返回具体失败原因，供巡检限频记录
+     */
+    private static String republish() {
         Context ctx = context;
         NotificationManager manager = mNotifyManager;
         if (ctx == null || manager == null || builder == null) {
-            return;
+            return "通知上下文未就绪";
         }
         applyText();
         Notification n = builder.build();
@@ -325,13 +391,28 @@ public class NotificationUtil {
                 ((Service) ctx).startForeground(NOTIFICATION_ID, n);
                 foregroundMode = true;
                 manager.cancel(NOTIFICATION_TAG, NOTIFICATION_ID);
-                return;
+                return null;
             } catch (Throwable t) {
                 foregroundMode = false;
-                manager.cancel(NOTIFICATION_ID);
+                String reason = "startForeground 被拒绝：" + t;
+                try {
+                    manager.cancel(NOTIFICATION_ID);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, n);
+                    return reason + "；已退回普通通知";
+                } catch (Throwable notifyErr) {
+                    return reason + "；普通通知也失败：" + notifyErr;
+                }
             }
         }
-        manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, n);
+        try {
+            manager.notify(NOTIFICATION_TAG, NOTIFICATION_ID, n);
+            return null;
+        } catch (Throwable t) {
+            return "普通通知发布失败：" + t;
+        }
     }
 
     private static void cancelStartupWatchdog() {
@@ -399,6 +480,8 @@ public class NotificationUtil {
             }
             mNotifyManager = null;
             foregroundMode = false;
+            selfHealFailures = 0;
+            lastSelfHealLogKey = null;
         } catch (Exception e) {
             Log.printStackTrace(e);
         }
