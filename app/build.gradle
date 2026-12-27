@@ -53,16 +53,16 @@ android {
     // 浅克隆里 rev-list --count 只数到浅层边界（通常就是 1），versionCode 会退化成 1。
     // 明确告警：两个 versionCode 相同的包无法覆盖安装，比静默降级更难排查。
     if (gitCommitCount <= 1 && "true".equalsIgnoreCase(gitOutput(['rev-parse', '--is-shallow-repository']))) {
-        logger.warn("Sesame-F: 仓库是浅克隆，versionCode 只能取到 ${gitCommitCount}；发版请用完整克隆")
+        logger.warn("Sesame-H: 仓库是浅克隆，versionCode 只能取到 ${gitCommitCount}；发版请用完整克隆")
     }
     def buildTime = new Date().format("yyyy-MM-dd HH:mm:ss", TimeZone.getTimeZone("Asia/Shanghai"))
 
 
     compileSdk 37
     compileSdkMinor 2
-    namespace 'io.github.daqinshihuang.sesame'
+    namespace 'io.github.wskdnpl.sesameh'
     defaultConfig {
-        applicationId "io.github.daqinshihuang.sesame"
+        applicationId "io.github.wskdnpl.sesameh"
         minSdk 26
         // targetSdk 35 起 Android 15+ 强制 edge-to-edge：系统栏由系统统一绘制为透明，
         // 三键导航栏不再由 ROM 自行铺底色，底部按键才能真正悬浮在内容之上。
@@ -79,7 +79,7 @@ android {
         compose = true
     }
     ext {
-        applicationName = "Sesame-F"
+        applicationName = "Sesame-H"
         applicationType = "Normal"
     }
     flavorDimensions.add("default")
@@ -153,7 +153,7 @@ androidComponents {
         if (variant.buildType == 'release') {
             def flavorLabel = (variant.flavorName == 'coexist') ? 'Coexist' : 'Normal'
             variant.outputs.forEach { output ->
-                output.outputFileName.set("Sesame-F-${flavorLabel}-v${project.appVersion}-signed.apk")
+                output.outputFileName.set("Sesame-H-${flavorLabel}-v${project.appVersion}-signed.apk")
             }
         }
     }
@@ -275,7 +275,7 @@ tasks.configureEach { task ->
 
 // 构建产物归档：每次 assembleNormalDebug / assembleNormalRelease 后复制到项目根目录的 dist/<当前分支>/，
 // 方便按分支安装验证；dist/ 已写入 .gitignore。分支名中的 / 会保留为子目录层级。
-// Debug 包按「版本号 + 出包次数」命名（Sesame-F-Normal-v<版本>-DevN.apk），同一版本仅 APK 内容变化时 N 递增。
+// Debug 包按「版本号 + 出包次数」命名（Sesame-H-Normal-v<版本>-DevN.apk），同一版本仅 APK 内容变化时 N 递增。
 def distBranch = providers.exec {
     commandLine 'git', 'rev-parse', '--abbrev-ref', 'HEAD'
     ignoreExitValue = true
@@ -335,7 +335,7 @@ def copyApksToDist = tasks.register('copyApksToDist') {
                             props.setProperty("${key}.hash", hash)
                             counterChanged = true
                         }
-                        fileName = "Sesame-F-Normal-v${version}-Dev${count}.apk"
+                        fileName = "Sesame-H-Normal-v${version}-Dev${count}.apk"
                     } else {
                         fileName = apk.name
                     }
@@ -362,7 +362,7 @@ def copyApksToDist = tasks.register('copyApksToDist') {
                     props.setProperty("${key}.hash", hash)
                     counterChanged = true
                 }
-                def target = new File(distDir, "Sesame-F-Coexist-v${version}-Dev${count}.apk")
+                def target = new File(distDir, "Sesame-H-Coexist-v${version}-Dev${count}.apk")
                 java.nio.file.Files.copy(
                         apk.toPath(),
                         target.toPath(),
@@ -374,7 +374,7 @@ def copyApksToDist = tasks.register('copyApksToDist') {
         if (counterChanged) {
             counterFile.parentFile.mkdirs()
             counterFile.withOutputStream { output ->
-                props.store(output, 'Sesame-F dist build counter (auto generated, gitignored)')
+                props.store(output, 'Sesame-H dist build counter (auto generated, gitignored)')
             }
         }
     }

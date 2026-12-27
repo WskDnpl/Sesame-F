@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SIGN_DIR="$ROOT_DIR/sign"
 KEYSTORE="$SIGN_DIR/debug.keystore"
 PROPERTIES="$SIGN_DIR/debug-signing.properties"
-ALIAS="sesame-f-debug"
+ALIAS="sesame-h-debug"
 GRADLE_BIN="${GRADLE_BIN:-$ROOT_DIR/gradlew}"
 VERSION_NAME="${VERSION_NAME:-1.0.0}"
 
@@ -26,10 +26,10 @@ if [[ ! -f "$KEYSTORE" || ! -f "$PROPERTIES" ]]; then
     -keypass "$PASSWORD" \
     -alias "$ALIAS" \
     -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=Sesame-F Debug, OU=Development, O=Sesame-F, L=Local, ST=Local, C=CN"
+    -dname "CN=Sesame-H Debug, OU=Development, O=Sesame-H, L=Local, ST=Local, C=CN"
   umask 077
-  printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-    "$KEYSTORE" "$PASSWORD" "$ALIAS" "$PASSWORD" > "$PROPERTIES"
+  printf 'storeFile=sign/debug.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+    "$PASSWORD" "$ALIAS" "$PASSWORD" > "$PROPERTIES"
   chmod 600 "$PROPERTIES"
   unset PASSWORD
   echo "已生成本地 Debug 密钥：$KEYSTORE"

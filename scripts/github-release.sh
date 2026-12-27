@@ -24,6 +24,6 @@ if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
   exit 1
 fi
 
-git tag -a "$TAG" -m "芝麻粒-F $VERSION"
+git tag -a "$TAG" -m "芝麻粒-H $VERSION"
 git push origin "$TAG"
 echo "已推送 $TAG；GitHub Actions 将构建、签名并上传单包双入口 APK 与更新日志。"

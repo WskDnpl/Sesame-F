@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize legacy upstream packages to the isolated Sesame-F package.
+"""Normalize legacy upstream packages to the isolated Sesame-H package.
 
 Used by upstream-sync/sync-upstream.sh. This script and the automation folders
 are excluded from text replacement. It is idempotent and never unlinks a file
@@ -13,7 +13,7 @@ from pathlib import Path
 import shutil
 import sys
 
-TARGET_PACKAGE = "io.github.daqinshihuang.sesame"
+TARGET_PACKAGE = "io.github.wskdnpl.sesameh"
 LEGACY_PACKAGES = (
     "io.github.aw1y2z.sesame",
     "com.surexu.sesame",
@@ -49,7 +49,7 @@ def normalize_content(text: str, source_package: str) -> str:
         text = text.replace(package.replace(".", "/"), TARGET_PACKAGE.replace(".", "/"))
     for old, new in XPOSED_REPLACEMENTS.items():
         text = text.replace(old, new)
-    return text.replace("Sesame-Fusion", "Sesame-F")
+    return text.replace("Sesame-Fusion", "Sesame-H")
 
 
 def iter_files(root: Path):

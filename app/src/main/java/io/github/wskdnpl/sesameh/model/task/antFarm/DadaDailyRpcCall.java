@@ -1,0 +1,21 @@
+package io.github.wskdnpl.sesameh.model.task.antFarm;
+
+import io.github.wskdnpl.sesameh.util.StringUtil;
+
+/**
+ * @author Constanline
+ * @since 2023/08/04
+ */
+public class DadaDailyRpcCall {
+    
+    public static String home(String activityId) {
+        return AntFarmRpcCall.call("com.alipay.reading.game.dadaDaily.home",
+                "[{\"activityId\":" + activityId + ",\"dadaVersion\":\"1.3.0\",\"version\":1}]", activityId);
+    }
+    
+    public static String submit(String activityId, String answer, Long questionId) {
+        return AntFarmRpcCall.call("com.alipay.reading.game.dadaDaily.submit",
+                "[{\"activityId\":" + activityId + ",\"answer\":\"" + StringUtil.escapeJson(answer) + "\",\"dadaVersion\":\"1.3.0\"," +
+                "\"questionId\":" + questionId + ",\"version\":1}]", activityId + "|" + questionId);
+    }
+}

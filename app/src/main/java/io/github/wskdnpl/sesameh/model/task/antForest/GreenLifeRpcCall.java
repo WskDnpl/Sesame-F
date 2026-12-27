@@ -1,0 +1,35 @@
+package io.github.wskdnpl.sesameh.model.task.antForest;
+
+import io.github.wskdnpl.sesameh.hook.ApplicationHook;
+import io.github.wskdnpl.sesameh.util.RandomUtil;
+
+public class GreenLifeRpcCall {
+
+    /* 森林集市 */
+    public static String consultForSendEnergyByAction(String sourceType) {
+        String args = "[{\"sourceType\":\"" + sourceType + "\"}]";
+        return AntForestRpcCall.call("alipay.bizfmcg.greenlife.consultForSendEnergyByAction", args);
+    }
+
+    public static String sendEnergyByAction(String sourceType) {
+        String args = "[{\"actionType\":\"GOODS_BROWSE\",\"requestId\":\"" + RandomUtil.getRandomString(8) + "\"," +
+                "\"sourceType\":\"" + sourceType + "\"}]";
+        return AntForestRpcCall.call("alipay.bizfmcg.greenlife.sendEnergyByAction", args);
+    }
+
+    // 打卡兑好礼
+    public static String retrieveCurrentActivity() {
+        String args = "[{}]";
+        return AntForestRpcCall.call("alipay.bizfmcg.greenlife.retrieveCurrentActivity", args);
+    }
+
+    public static String retrieveHotActivityPrize(String activityId) {
+        String args = "[{\"activityId\":\"" + activityId + "\"}]";
+        return AntForestRpcCall.call("alipay.bizfmcg.greenlife.retrieveHotActivityPrize", args);
+    }
+
+    public static String finishCurrentTask(String taskTemplateId) {
+        String args = "[{\"taskTemplateId\":\"" + taskTemplateId + "\"}]";
+        return AntForestRpcCall.call("alipay.bizfmcg.greenlife.finishCurrentTask", args);
+    }
+}

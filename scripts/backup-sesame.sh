@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sesame-F 一键备份脚本
+# Sesame-H 一键备份脚本
 # 将完整 git 历史 + 源码快照 + 仓库元数据 + 全部 release APK 打包归档，
 # 可选上传至夸克网盘。用于仓库/账号异常时的灾备恢复。
 #
@@ -163,7 +163,7 @@ HEAD_SHA="$(git rev-parse main)"
 python3 - "$BK/BACKUP-README.md" "$STAMP" "$GITHUB_REPO" "$HEAD_SHA" <<'PY'
 import sys
 path, stamp, repo, head = sys.argv[1:5]
-content = f"""# Sesame-F 备份清单（{stamp}）
+content = f"""# Sesame-H 备份清单（{stamp}）
 
 源仓库：https://github.com/{repo}  ·  备份时间：{stamp}
 备份时 main HEAD：{head}
@@ -172,9 +172,9 @@ content = f"""# Sesame-F 备份清单（{stamp}）
 
 | 文件 / 目录 | 内容 |
 |------|------|
-| `Sesame-F-full.bundle` | 完整 git bundle：全部分支 + 全部 tags + 全部提交历史 + 上游 remote refs。灾备核心，可恢复任意版本。 |
-| `Sesame-F-source-main.tar.gz` | main 分支当前源码快照（仅 tracked 文件，不含构建产物）。 |
-| `Sesame-F-source-merge-gr.tar.gz` | merge-gr 分支源码快照（若存在）。 |
+| `Sesame-H-full.bundle` | 完整 git bundle：全部分支 + 全部 tags + 全部提交历史 + 上游 remote refs。灾备核心，可恢复任意版本。 |
+| `Sesame-H-source-main.tar.gz` | main 分支当前源码快照（仅 tracked 文件，不含构建产物）。 |
+| `Sesame-H-source-merge-gr.tar.gz` | merge-gr 分支源码快照（若存在）。 |
 | `repo-metadata.json` | 仓库元数据（名称/描述/默认分支/创建时间/stars/forks/license 等）。 |
 | `releases-list.json` | 全部 GitHub Release 列表。 |
 | `all-release-notes.md` | 全部 Release 的更新说明汇总。 |
@@ -183,7 +183,7 @@ content = f"""# Sesame-F 备份清单（{stamp}）
 
 ## 完整性校验
 
-- `git bundle verify Sesame-F-full.bundle` → 应输出 `The bundle records a complete history.`
+- `git bundle verify Sesame-H-full.bundle` → 应输出 `The bundle records a complete history.`
 - 从 bundle 恢复的 main HEAD 应等于 `{head}`
 - `cd releases-apks && sha256sum -c SHA256SUMS.txt` 校验全部 APK
 
@@ -192,7 +192,7 @@ content = f"""# Sesame-F 备份清单（{stamp}）
 bundle 内含多个 upstream remote 的同名 tag，直接 `git clone` 可能报 tag 冲突；用单分支 fetch 最稳：
 
 ```bash
-git init Sesame-F && cd Sesame-F
+git init Sesame-H && cd Sesame-H
 git fetch ../Sesame-F-full.bundle main:main
 git checkout main
 # 恢复某个历史版本（例如 v1.2.0）：
@@ -200,7 +200,7 @@ git fetch ../Sesame-F-full.bundle refs/tags/v1.2.0
 git checkout FETCH_HEAD
 ```
 
-仅解压源码快照（不需要 git）：`tar xzf Sesame-F-source-main.tar.gz`
+仅解压源码快照（不需要 git）：`tar xzf Sesame-H-source-main.tar.gz`
 """
 open(path, 'w').write(content)
 PY
@@ -208,13 +208,13 @@ PY
 # ---------- 8. 打包 + 校验 ----------
 log "打包总备份..."
 cd "$BACKUP_ROOT"
-TARBALL="Sesame-F-backup-$STAMP.tar.gz"
+TARBALL="Sesame-H-backup-$STAMP.tar.gz"
 rm -f "$TARBALL"
-tar czf "$TARBALL" "Sesame-F-$STAMP" || die "打包失败"
+tar czf "$TARBALL" "Sesame-H-$STAMP" || die "打包失败"
 sha256sum "$TARBALL" > "$TARBALL.sha256"
 # 校验 tarball 内的 bundle 仍合法（解压到临时文件，git bundle verify 不支持 stdin）
 TV="$(mktemp)"
-tar xzf "$TARBALL" -O "Sesame-F-$STAMP/Sesame-F-full.bundle" > "$TV" 2>/dev/null
+tar xzf "$TARBALL" -O "Sesame-H-$STAMP/Sesame-F-full.bundle" > "$TV" 2>/dev/null
 git -C "$REPO_DIR" bundle verify "$TV" >/dev/null 2>&1 || warn "tarball 内 bundle 校验异常，请人工确认"
 rm -f "$TV"
 log "  总包: $BACKUP_ROOT/$TARBALL ($(du -h "$TARBALL" | cut -f1))"

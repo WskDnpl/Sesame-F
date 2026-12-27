@@ -1,13 +1,13 @@
 ---
 name: sesame-f-sync
-description: Syncs fixes and optimizations from Sesame-F upstream forks into this repo via file-level three-way merge, enforces the no-new-features rule, advances the sync baseline, and validates with compile plus unit tests. Invoke when merging an upstream fork's changes, checking upstream divergence, or updating upstream-sync/sync-state.json.
+description: Syncs fixes and optimizations from Sesame-H upstream forks into this repo via file-level three-way merge, enforces the no-new-features rule, advances the sync baseline, and validates with compile plus unit tests. Invoke when merging an upstream fork's changes, checking upstream divergence, or updating upstream-sync/sync-state.json.
 ---
 
-# Sesame-F 上游同步（重建版）
+# Sesame-H 上游同步（重建版）
 
 > 重建版：原文已丢失，本文件依据 `docs/上游同步.md`、`upstream-sync/` 脚本重写。
 
-仓库：`/workspace/Sesame-F`。基线文件：`upstream-sync/sync-state.json`。
+仓库：`/workspace/Sesame-H`。基线文件：`upstream-sync/sync-state.json`。
 
 ## 0. 四条硬规则（优先于任何脚本行为）
 
@@ -35,7 +35,7 @@ description: Syncs fixes and optimizations from Sesame-F upstream forks into thi
 ## 2. 执行流程
 
 ```bash
-cd /workspace/Sesame-F
+cd /workspace/Sesame-H
 git status --porcelain            # 必须为空，含未跟踪文件
 
 upstream-sync/sync-upstream.sh all --dry-run --no-build   # 先看计划/报告

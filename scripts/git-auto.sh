@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
-MESSAGE="${1:-chore: update Sesame-F}"
-ORIGIN_URL="https://github.com/Daqinshihuang/Sesame-F.git"
+MESSAGE="${1:-chore: update Sesame-H}"
+ORIGIN_URL="https://github.com/WskDnpl/Sesame-H.git"
 
 if [[ "$(git branch --show-current)" != "main" ]]; then
   echo "自动提交仅允许在 main 分支执行。" >&2
@@ -25,7 +25,7 @@ if git diff --cached --name-only | grep -E '(^|/)([^/]+\.(jks|keystore|p12|pem|k
   exit 2
 fi
 
-git -c user.name="${GIT_USER_NAME:-Daqinshihuang}" \
-  -c user.email="${GIT_USER_EMAIL:-daqinshihuang@users.noreply.github.com}" \
+git -c user.name="${GIT_USER_NAME:-WskDnpl}" \
+  -c user.email="${GIT_USER_EMAIL:-wskdnpl@users.noreply.github.com}" \
   commit -m "$MESSAGE"
 git push -u origin main

@@ -1,10 +1,10 @@
 # 贡献指南
 
-感谢参与 `Sesame-F`（芝麻粒-F）。本指南适用于所有人类作者和 AI Agent。提交 Issue、Pull Request 或代码即表示同意遵守本指南及仓库现有开源规范。
+感谢参与 `Sesame-H`（芝麻粒-H）。本指南适用于所有人类作者和 AI Agent。提交 Issue、Pull Request 或代码即表示同意遵守本指南及仓库现有开源规范。
 
 ## 项目边界
 
-Sesame-F 是一款基于 Xposed 的支付宝自动任务模块，包名 `io.github.daqinshihuang.sesame`，仅用于技术研究、学习和个人设备的自动化辅助。
+Sesame-H 是一款基于 Xposed 的支付宝自动任务模块，包名 `io.github.wskdnpl.sesameh`，仅用于技术研究、学习和个人设备的自动化辅助。
 
 以下内容不会被合并：
 
@@ -112,7 +112,7 @@ feat(好友) : 新增好友检测宽限期
 - 发版只通过推送 `v*` 标签触发 GitHub Actions，不手工创建 Release、不手工上传本地 APK。
 - 每个版本先在 `changelog/vX.Y.Z.md` 写好分条更新说明（新增 / 优化 / 修复 / 合并），一行概述视为缺陷。
 - 预发行只保留最新一份：新预发行构建并核验成功后，再清理旧的预发行 Release 与标签，正式版不动。
-- 发布后必须核验包名 `io.github.daqinshihuang.sesame`、应用名「芝麻粒-F」、versionName、SHA-256 与签名证书是否一致。
+- 发布后必须核验包名 `io.github.wskdnpl.sesameh`、应用名「芝麻粒-H」、versionName、SHA-256 与签名证书是否一致。
 
 ## Agent 贡献要求
 

@@ -1,0 +1,80 @@
+package io.github.wskdnpl.sesameh.util.compat;
+
+/**
+ * 框架无关的 before/after 回调模型，由现代或传统 HookBackend 适配到真实框架。
+ */
+public abstract class XC_MethodHook {
+
+    public static final class MethodHookParam {
+        /** 当前被 hook 的方法或构造器，供需要按返回类型区分重载的 hook 使用。 */
+        public java.lang.reflect.Member method;
+        public Object thisObject;
+        public Object[] args;
+        public Object result = null;
+        public boolean hasResult = false;
+        public Throwable exception = null;
+
+        /** 调用原方法的能力，由 {@link io.github.wskdnpl.sesameh.util.XHelpers} 在挂钩时注入 */
+        public interface OriginalCall {
+            Object invoke() throws Throwable;
+        }
+
+        public OriginalCall originalCall;
+
+        /**
+         * 调用原方法并返回真实结果。
+         * <p>给"多数时候要改写返回值、少数时候需要真相"的 hook 用：例如宿主询问前后台状态时，
+         * 平时要谎报（后台任务依赖它），但风控/滑块链路询问时必须如实回答——真相只能问宿主自己。
+         * <p>仅在由 {@link io.github.wskdnpl.sesameh.util.XHelpers} 挂上的 hook 内可用。
+         */
+        public Object callOriginal() throws Throwable {
+            if (originalCall == null) {
+                throw new IllegalStateException("callOriginal() 仅在 XHelpers 挂载的 hook 内可用");
+            }
+            return originalCall.invoke();
+        }
+
+        public Object getResult() {
+            return result;
+        }
+
+        public void setResult(Object result) {
+            this.result = result;
+            this.hasResult = true;
+            // 与旧 Xposed 一致：setResult 会清掉异常。
+            // 原方法抛异常后 hook 在 after 里用 setResult 补救（吞掉异常并给出返回值），
+            // 若不清异常，异常仍会被原样抛出，补救就白做了。
+            this.exception = null;
+        }
+
+        public boolean hasThrowable() {
+            return exception != null;
+        }
+
+        public Throwable getThrowable() {
+            return exception;
+        }
+
+        public void setThrowable(Throwable throwable) {
+            this.exception = throwable;
+        }
+    }
+
+    public interface Unhook {
+        void unhook();
+    }
+
+    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+    }
+
+    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+    }
+
+    public final void callBefore(MethodHookParam param) throws Throwable {
+        beforeHookedMethod(param);
+    }
+
+    public final void callAfter(MethodHookParam param) throws Throwable {
+        afterHookedMethod(param);
+    }
+}

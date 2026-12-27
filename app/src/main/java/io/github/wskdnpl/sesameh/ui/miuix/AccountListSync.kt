@@ -1,0 +1,129 @@
+package io.github.wskdnpl.sesameh.ui.miuix
+
+import java.util.concurrent.atomic.AtomicReference
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import io.github.wskdnpl.sesameh.BuildConfig
+import io.github.wskdnpl.sesameh.ui.HostBridge
+import io.github.wskdnpl.sesameh.util.Log
+import kotlinx.coroutines.delay
+
+/**
+ * 「刷新账号列表」的公共流程：宿主进程读支付宝账号需要走反射，只能在宿主进程里做，
+ * 这里发一条控制指令过去，再等宿主回一条同步结果。
+ *
+ * <p>结果以宿主的回包为准，不以「列表内容有没有变」为准：
+ * 列表本来就没有新账号时内容不变，等多久都不会变，
+ * 早期版本因此把「同步成功但无新增」误报成「刷新超时，请确认支付宝正在运行」。
+ * 回包里带成功与否、账号总数和失败原因，三种情况能分开提示。
+ */
+object AccountListSync {
+
+    /** 等待宿主回包的最长时间 */
+    private const val WAIT_TIMEOUT_MILLIS = 15_000L
+
+    /** 等待间隔 */
+    private const val WAIT_INTERVAL_MILLIS = 500L
+
+    /**
+     * 刷新账号列表并等待结果。
+     *
+     * @return 刷新结果，供界面提示
+     */
+    suspend fun refresh(context: Context): Result {
+        // 回包在广播接收器所在线程写入、等待循环在协程线程读取：
+        // 用原子引用发布，避免普通 var 在线程间缺少 happens-before 导致读不到回包
+        val reply = AtomicReference<Result?>(null)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                // 回包必须带本机已配对的令牌：对不上就是别人伪造的，忽略
+                val token = intent?.getStringExtra("token")
+                if (token == null || token != HostBridge.getToken(context)) {
+                    Log.i("account sync reply without valid token, ignored")
+                    return
+                }
+                reply.set(
+                    Result(
+                        replied = true,
+                        success = intent.getBooleanExtra("success", false),
+                        count = intent.getIntExtra("count", 0),
+                        message = intent.getStringExtra("message"),
+                        sent = intent.getBooleanExtra("sent", true)
+                    )
+                )
+            }
+        }
+        val filter = IntentFilter(BuildConfig.APPLICATION_ID + ".accountsync")
+        var registered = false
+        try {
+            // 回包来自注入宿主的模块进程 ⇒ EXPORTED；低版本由兼容层忽略该参数
+            ContextCompat.registerReceiver(
+                context, receiver, filter, ContextCompat.RECEIVER_EXPORTED
+            )
+            registered = true
+        } catch (t: Throwable) {
+            Log.i("register account sync receiver failed: $t")
+        }
+        var sent = false
+        var pairRequested = false
+        try {
+            val deadline = WAIT_TIMEOUT_MILLIS / WAIT_INTERVAL_MILLIS
+            for (attempt in 0 until deadline) {
+                // 先查回包再等待：宿主已回包时立刻结束，不必白等一个轮询间隔
+                val replied = reply.get() != null
+                if (replied) {
+                    break
+                }
+                delay(WAIT_INTERVAL_MILLIS)
+                if (!sent) {
+                    // 没配对时先配对，配上后再发控制指令：
+                    // 直接 send 在没令牌时只会触发配对，指令本身发不出去，界面必然等到超时
+                    if (HostBridge.isPaired(context)) {
+                        HostBridge.send(context, "syncAccounts", null, null, false)
+                        sent = true
+                    } else if (!pairRequested) {
+                        // 只发一次配对请求：宿主对配对有 60 秒频控，反复发没有意义
+                        HostBridge.ensurePaired(context)
+                        pairRequested = true
+                    }
+                    continue
+                }
+                // 回包已到就结束等待；列表由调用方在 IO 线程重新读取，
+                // 避免在这个 500ms 轮询循环里反复读盘
+            }
+        } finally {
+            if (registered) {
+                try {
+                    context.unregisterReceiver(receiver)
+                } catch (ignored: Throwable) {
+                }
+            }
+        }
+        val received = reply.get()
+        return if (received != null) {
+            received.copy(sent = sent || received.sent)
+        } else {
+            Result(replied = false, success = false, count = 0, message = null, sent = sent)
+        }
+    }
+
+    /** 刷新结果 */
+    data class Result(
+        val replied: Boolean,
+        val success: Boolean,
+        val count: Int,
+        val message: String?,
+        val sent: Boolean
+    ) {
+        /** 结果对应的提示语 */
+        fun tip(): String = when {
+            replied && success -> "账号列表已刷新，共 $count 个账号"
+            replied -> message ?: "同步失败，请查看模块日志"
+            !sent -> "未与支付宝配对，请重新打开支付宝后重试"
+            else -> "未收到支付宝响应，请确认支付宝正在运行"
+        }
+    }
+}

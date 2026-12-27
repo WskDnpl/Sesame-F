@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sesame-F 上游 Java 业务代码增量三方同步工具。
+"""Sesame-H 上游 Java 业务代码增量三方同步工具。
 
 不做整仓 git merge，而是按上次同步基线逐 Java 文件三方合并：
 entity/ 可直接采用上游；model/、hook/ 保留本地修改并自动合并；
@@ -160,7 +160,7 @@ def merge3(local: str, base: str, upstream: str, relative: str) -> tuple[str, in
 # ---------------------------------------------------------------------------
 # 日志风格冲突自动消解
 #
-# Sesame-F 把成对的 Log.i/Log.error + Log.printStackTrace 收敛成单次
+# Sesame-H 把成对的 Log.i/Log.error + Log.printStackTrace 收敛成单次
 # Log.err(tag, msg, t)；上游 GR 在新版本里把它们改成了 Log.error +
 # Log.printStackTrace。两边都从同一段旧代码改起，于是同一区域必然冲突，
 # 但语义完全等价。归一两侧后若相等，就保留本地写法，避免成百上千个
@@ -304,7 +304,7 @@ def resolve_style_conflicts(merged: str) -> tuple[str, int]:
                 i += 1
             i += 1  # >>>>>>>
             if _style_equivalent("".join(local), "".join(up)):
-                result.extend(local)  # 保留本地（Sesame-F）写法
+                result.extend(local)  # 保留本地（Sesame-H）写法
             else:
                 result.append("<<<<<<< local\n")
                 result.extend(local)
@@ -321,7 +321,7 @@ def resolve_style_conflicts(merged: str) -> tuple[str, int]:
 # ---------------------------------------------------------------------------
 # 日志严重度恢复
 #
-# 上游常把 Sesame-F 用于预期路径的 Log.i / Log.record / Log.debug 等升级为
+# 上游常把 Sesame-H 用于预期路径的 Log.i / Log.record / Log.debug 等升级为
 # Log.error，造成运行日志噪音。合并后若能在本地（F）版本中找到"参数归一后
 # 完全一致、仅日志级别不同"的调用，就把结果中的 Log.error 还原为本地原级
 # 别。只改级别记号，不动参数与上游逻辑；基数不一致或级别有歧义时跳过，交

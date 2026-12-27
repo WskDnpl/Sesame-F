@@ -1,0 +1,121 @@
+package io.github.wskdnpl.sesameh.entity;
+
+import lombok.Data;
+import lombok.Getter;
+import io.github.wskdnpl.sesameh.util.StringUtil;
+
+@Getter
+public class UserEntity {
+
+    private final String userId;
+
+    private final String account;
+
+    private final Integer friendStatus;
+
+    private final String realName;
+
+    private final String nickName;
+
+    private final String remarkName;
+
+    private final String showName;
+
+    private final String maskName;
+
+    private final String fullName;
+
+    private final String headImageUrl;
+
+    private final String firstAlphaChar;
+
+    private final Long friendTime;
+
+    private final Long registerTime;
+
+    private final Boolean isDelete;
+
+    public UserEntity(String userId, String account, Integer friendStatus, String realName, String nickName, String remarkName) {
+        this(userId, account, friendStatus, realName, nickName, remarkName, null, null, null, null, null);
+    }
+
+    public UserEntity(String userId, String account, Integer friendStatus, String realName, String nickName, String remarkName,
+                      String headImageUrl, String firstAlphaChar, Long friendTime, Long registerTime, Boolean isDelete) {
+        this.userId = userId;
+        this.account = account;
+        this.friendStatus = friendStatus;
+        this.realName = realName;
+        this.nickName = nickName;
+        this.remarkName = remarkName;
+        this.headImageUrl = headImageUrl;
+        this.firstAlphaChar = firstAlphaChar;
+        this.friendTime = friendTime;
+        this.registerTime = registerTime;
+        this.isDelete = isDelete;
+        String showNameTmp;
+        if (StringUtil.isEmpty(remarkName)) {
+            showNameTmp = nickName;
+        } else {
+            showNameTmp = remarkName;
+        }
+        String maskNameTmp;
+        if (realName != null && realName.length() > 1) {
+            maskNameTmp = "*" + realName.substring(1);
+        } else {
+            maskNameTmp = realName;
+        }
+        this.showName = showNameTmp;
+        String safeShow = showNameTmp == null ? "" : showNameTmp;
+        String safeMask = maskNameTmp == null ? "" : maskNameTmp;
+        String safeRealName = realName == null ? "" : realName;
+        String safeAccount = account == null ? "" : account;
+        this.maskName = safeShow + "|" + safeMask;
+        this.fullName = safeShow + "|" + safeRealName + "(" + safeAccount + ")";
+    }
+
+    public String getNickName() {
+        return nickName;
+    }
+
+    public String getShowName() {
+        return showName;
+    }
+
+    public String getAccount() {
+        return account;
+    }
+
+    @Data
+    public static class UserDto {
+
+        private String userId;
+
+        private String account;
+
+        private Integer friendStatus;
+
+        private String realName;
+
+        private String nickName;
+
+        private String remarkName;
+
+        private String showName;
+
+        private String headImageUrl;
+
+        private String firstAlphaChar;
+
+        private Long friendTime;
+
+        private Long registerTime;
+
+        private Boolean isDelete;
+
+        public UserEntity toEntity() {
+            return new UserEntity(userId, account, friendStatus, realName, nickName, remarkName,
+                    headImageUrl, firstAlphaChar, friendTime, registerTime, isDelete);
+        }
+
+    }
+}

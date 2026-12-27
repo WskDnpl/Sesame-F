@@ -1,0 +1,99 @@
+/*
+ * ===== Sesame-H 能力融合 =====
+ * 本文件移植自上游：Xu (Sure-Xu)
+ * 原包名：见对应上游仓库（已隔离）
+ * 现包名：io.github.wskdnpl.sesameh
+ * 说明：保留上游版权与原有能力，仅统一包名、导入与兼容接口。
+ */
+package io.github.wskdnpl.sesameh.hook;
+
+import io.github.wskdnpl.sesameh.util.FileUtil;
+import java.io.File;
+import org.json.JSONObject;
+
+public final class AccountSwitchStatus {
+    private static String last;
+    private static long lastWrite;
+
+    private AccountSwitchStatus() {
+    }
+
+    private static File file() {
+        return new File(FileUtil.MAIN_DIRECTORY_FILE, "account_switch_status.json");
+    }
+
+    static void publish(String str) {
+        try {
+            if (message(str) == null) {
+                return;
+            }
+            long jCurrentTimeMillis = System.currentTimeMillis();
+            if (!str.equals(last) || jCurrentTimeMillis - lastWrite >= 30000) {
+                JSONObject jSONObject = new JSONObject();
+                jSONObject.put("phase", str);
+                jSONObject.put("updatedAt", jCurrentTimeMillis);
+                if (!FileUtil.write2File(jSONObject.toString(), file())) {
+                    throw new java.io.IOException("写入账号切换状态失败");
+                }
+                last = str;
+                lastWrite = jCurrentTimeMillis;
+            }
+        } catch (Throwable unused) {
+        }
+    }
+
+    public static String label() {
+        try {
+            File file = file();
+            if (file.isFile() && file.length() <= 256) {
+                JSONObject jSONObject = new JSONObject(FileUtil.readFromFile(file));
+                String strOptString = jSONObject.optString("phase", "");
+                long jOptLong = jSONObject.optLong("updatedAt", 0L);
+                long jCurrentTimeMillis = System.currentTimeMillis();
+                String strMessage = message(strOptString);
+                if (strMessage != null && jCurrentTimeMillis - jOptLong <= 90000) {
+                    return "轮询状态：" + strMessage;
+                }
+                return "轮询状态：等待支付宝更新";
+            }
+            return "轮询状态：等待支付宝更新";
+        } catch (Throwable unused) {
+            return "轮询状态：等待支付宝更新";
+        }
+    }
+
+    static String message(String str) {
+        if (str == null) {
+            str = "";
+        }
+        str.hashCode();
+        switch (str) {
+            case "PAUSED":
+                return "切换异常已暂停，请关闭后再开启";
+            case "WAIT_CAPTCHA":
+                return "等待验证码或登录页面处理完成";
+            case "WAIT_HISTORY":
+                return "等待至少两个有效账号";
+            case "WAIT_IDENTITY":
+                return "等待账号信息同步";
+            case "ROUND_COOLDOWN":
+                return "切号冷却中，当前账号任务正常运行";
+            case "COUNTDOWN":
+                return "本账号任务已完成，等待切换下一个账号（15秒）";
+            case "SWITCHING":
+                return "正在切换到下一个账号";
+            case "DISABLED":
+                return "已关闭";
+            case "WAIT_TASKS":
+                return "等待当前业务任务结束";
+            case "CONFIRMING":
+                return "等待确认切换结果";
+            case "WAIT_HOME":
+                return "等待返回支付宝首页，二级页面不切号";
+            case "WAIT_HOST":
+                return "等待支付宝服务就绪";
+            default:
+                return null;
+        }
+    }
+}

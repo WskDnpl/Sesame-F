@@ -1,13 +1,13 @@
 ---
 name: sesame-f-backup
-description: Creates and verifies full disaster-recovery backups of the Sesame-F repository with scripts/backup-sesame.sh (git bundle, source snapshots, release metadata and APKs) and restores from a bundle. Invoke when backing up the project, restoring source or releases, or checking backup integrity.
+description: Creates and verifies full disaster-recovery backups of the Sesame-H repository with scripts/backup-sesame.sh (git bundle, source snapshots, release metadata and APKs) and restores from a bundle. Invoke when backing up the project, restoring source or releases, or checking backup integrity.
 ---
 
-# Sesame-F 备份与恢复（重建版）
+# Sesame-H 备份与恢复（重建版）
 
 > 重建版：原文已丢失，本文件依据 `scripts/backup-sesame.sh` 与 `docs/编译与打包.md` 重写。
 
-仓库：`/workspace/Sesame-F`。备份输出：`/workspace/backup/Sesame-F-<YYYYMMDD>/`。
+仓库：`/workspace/Sesame-H`。备份输出：`/workspace/backup/Sesame-F-<YYYYMMDD>/`。
 
 ## 1. 前置条件（不满足就中止，不许绕过）
 
@@ -21,7 +21,7 @@ description: Creates and verifies full disaster-recovery backups of the Sesame-F
 ## 2. 执行
 
 ```bash
-cd /workspace/Sesame-F
+cd /workspace/Sesame-H
 scripts/backup-sesame.sh            # 仅本地备份
 scripts/backup-sesame.sh --upload   # 本地备份 + 上传夸克（需 QUARK_COOKIE）
 ```
@@ -43,16 +43,16 @@ scripts/backup-sesame.sh --upload   # 本地备份 + 上传夸克（需 QUARK_CO
 
 | 文件 | 内容 |
 | --- | --- |
-| `Sesame-F-full.bundle` | 全部分支 + tags + 历史 + 上游 remote refs，灾备核心 |
-| `Sesame-F-source-main.tar.gz` | main 源码快照（仅 tracked 文件） |
-| `Sesame-F-source-merge-gr.tar.gz` | merge-gr 快照（分支存在时） |
+| `Sesame-H-full.bundle` | 全部分支 + tags + 历史 + 上游 remote refs，灾备核心 |
+| `Sesame-H-source-main.tar.gz` | main 源码快照（仅 tracked 文件） |
+| `Sesame-H-source-merge-gr.tar.gz` | merge-gr 快照（分支存在时） |
 | `repo-metadata.json` | 仓库元数据 |
 | `releases-list.json` / `all-release-notes.md` | release 列表与全部更新说明 |
 | `releases-apks/<tag>/` + `SHA256SUMS.txt` | 各版本签名 APK 及校验和 |
 | `wiki.tar.gz` | wiki（有内容时） |
 | `BACKUP-README.md` | 清单、校验步骤、恢复方法 |
 
-外层另有 `Sesame-F-backup-<日期>.tar.gz` 与 `.sha256`，**核对哈希，不要手工改名或覆盖已有备份**。
+外层另有 `Sesame-H-backup-<日期>.tar.gz` 与 `.sha256`，**核对哈希，不要手工改名或覆盖已有备份**。
 
 ## 4. 备份内不含的东西
 
@@ -63,7 +63,7 @@ scripts/backup-sesame.sh --upload   # 本地备份 + 上传夸克（需 QUARK_CO
 ## 5. 恢复
 
 ```bash
-git init Sesame-F && cd Sesame-F
+git init Sesame-H && cd Sesame-H
 git fetch /workspace/backup/Sesame-F-<日期>/Sesame-F-full.bundle main:main
 git checkout main
 git fetch /workspace/backup/Sesame-F-<日期>/Sesame-F-full.bundle refs/tags/v<版本>
@@ -76,7 +76,7 @@ git checkout FETCH_HEAD          # 取某个历史版本
 ## 6. 校验
 
 ```bash
-git bundle verify Sesame-F-full.bundle        # 应输出完整历史
+git bundle verify Sesame-H-full.bundle        # 应输出完整历史
 cd releases-apks && sha256sum -c SHA256SUMS.txt
-sha256sum -c Sesame-F-backup-<日期>.tar.gz.sha256
+sha256sum -c Sesame-H-backup-<日期>.tar.gz.sha256
 ```

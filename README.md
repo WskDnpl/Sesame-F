@@ -1,10 +1,10 @@
-# 芝麻粒-F（Sesame-F）
+# 芝麻粒-H（Sesame-H）
 
-芝麻粒-F 是以 [Sesame-M](https://github.com/aw1y2z/Sesame-M) 为主体骨架，融合 [Xu](https://github.com/yu1989324402/Xu) 与 [Sesame-GR](https://github.com/Dragon813/Sesame-GR) 能力的独立 Xposed 模块。项目保留原有任务、Hook、配置开关和上游版权信息，并使用独立包名、应用名称、图标、数据目录与广播通道。
+芝麻粒-H 是以 [Sesame-M](https://github.com/aw1y2z/Sesame-M) 为主体骨架，融合 [Xu](https://github.com/yu1989324402/Xu) 与 [Sesame-GR](https://github.com/Dragon813/Sesame-GR) 能力的独立 Xposed 模块。项目保留原有任务、Hook、配置开关和上游版权信息，并使用独立包名、应用名称、图标、数据目录与广播通道。
 
-- App 显示名：**芝麻粒-F**
-- 项目与 APK 标识：`Sesame-F`
-- 包名：`io.github.daqinshihuang.sesame`
+- App 显示名：**芝麻粒-H**
+- 项目与 APK 标识：`Sesame-H`
+- 包名：`io.github.wskdnpl.sesameh`
 - 目标仓库：<https://github.com/Daqinshihuang/Sesame-F>
 - 运行环境：Android 8.0（API 26）及以上，LSPosed/LSPatch 等兼容 libxposed API 102 的框架
 - QQ 交流群：658552430（方便大家反馈问题与建议）
@@ -33,8 +33,8 @@
 ## 使用说明
 
 1. 准备 Android 8.0 及以上设备，并安装 LSPosed/LSPatch/NPatch 或传统 Xposed 框架；具体 Root 要求取决于所用框架。
-2. 从本仓库 Releases 或自行构建获得 **Normal 单包通吃版**：同一 APK 同时支持 libxposed API 102 与传统 Xposed API 82~93，安装一个即可。安装后在框架中启用 **芝麻粒-F**，将作用域设置为支付宝（`com.eg.android.AlipayGphone`）。
-3. **彻底重启支付宝**，使模块代码注入宿主进程，再打开芝麻粒-F。
+2. 从本仓库 Releases 或自行构建获得 **Normal 单包通吃版**：同一 APK 同时支持 libxposed API 102 与传统 Xposed API 82~93，安装一个即可。安装后在框架中启用 **芝麻粒-H**，将作用域设置为支付宝（`com.eg.android.AlipayGphone`）。
+3. **彻底重启支付宝**，使模块代码注入宿主进程，再打开芝麻粒-H。
 4. 阅读并确认应用内协议，按提示授予文件访问、精确闹钟和忽略电池优化等所需权限。
 5. 在「基础」页打开**启用模块**总开关，再按需开启其余功能；字段修改会在正常返回页面时保存。
 6. 保存后返回首页手动执行，或等待已配置的定时任务。
@@ -59,9 +59,9 @@
 Sesame-M 与 Sesame-GR 自身又承接了更早的项目：
 
 ```
-LazyImmortal/Sesame → TKaxv-7S/Sesame-TK → Dragon813/Sesame-GR → aw1y2z/Sesame-M → Sesame-F
-aw1y2z/Sesame-M → Loveskyfullmoon/Sesame-Lovesky → Sesame-F（游乐记 / 加好友 / 清理等）
-aakk007/VoltX-Next（独立 root fork）→ Sesame-F（移植限流 / 退避）
+LazyImmortal/Sesame → TKaxv-7S/Sesame-TK → Dragon813/Sesame-GR → aw1y2z/Sesame-M → Sesame-H
+aw1y2z/Sesame-M → Loveskyfullmoon/Sesame-Lovesky → Sesame-H（游乐记 / 加好友 / 清理等）
+aakk007/VoltX-Next（独立 root fork）→ Sesame-H（移植限流 / 退避）
 constanline/XQuickEnergy ┐
 pansong291/XQuickEnergy  ┴→ 各分支的早期实现
 ```
@@ -120,7 +120,7 @@ pansong291/XQuickEnergy  ┴→ 各分支的早期实现
 
 **禁止营销薅羊毛、绕过风控等违规用途。** 不得用于商业牟利、代挂、批量控制账号、代他人操作或任何违法违规行为。项目按“现状”提供，不附带可用性、连续性或不被平台识别的担保。
 
-完整条款见 [DISCLAIMER.md](DISCLAIMER.md) 与[合规与免责](docs/合规与免责.md)。问题与权利通知请提交到[项目 Issues](https://github.com/Daqinshihuang/Sesame-F/issues)。
+完整条款见 [DISCLAIMER.md](DISCLAIMER.md) 与[合规与免责](docs/合规与免责.md)。问题与权利通知请提交到[项目 Issues](https://github.com/WskDnpl/Sesame-H/issues)。
 
 ## 文档
 

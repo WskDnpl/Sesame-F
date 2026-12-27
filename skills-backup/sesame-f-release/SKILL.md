@@ -1,12 +1,12 @@
 ---
-name: sesame-f-release
-description: Builds, signs, tags and releases the Sesame-F Android APK via GitHub Actions, then verifies package name, label and signature. Invoke when releasing a new Sesame-F version or verifying a signed Sesame-F APK.
+name: sesame-h-release
+description: Builds, signs, tags and releases the Sesame-H Android APK via GitHub Actions, then verifies package name, label and signature. Invoke when releasing a new Sesame-H version or verifying a signed Sesame-H APK.
 ---
 
-# Sesame-F Release & Verification
+# Sesame-H Release & Verification
 
-End-to-end recipe for cutting a signed Sesame-F release and verifying the produced APK.
-Project root: `/workspace/Sesame-F`. Package: `io.github.daqinshihuang.sesame`. App label: `芝麻粒-F`.
+End-to-end recipe for cutting a signed Sesame-H release and verifying the produced APK.
+Project root: `/workspace/Sesame-H`. Package: `io.github.wskdnpl.sesameh`. App label: `芝麻粒-H`.
 
 ## 1. Sandbox build environment (persisted paths)
 
@@ -82,7 +82,7 @@ Workflow: `.github/workflows/release.yml`, triggered by tag push `v*`
 
 1. Reads 4 repository secrets: `KEYSTORE_B64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`
    (these are the **actual** secret names in the repo — do not rename back to `ANDROID_*`).
-2. Decodes `KEYSTORE_B64` to `$RUNNER_TEMP/sesame-f-release.jks` (outside the repo, not committed).
+2. Decodes `KEYSTORE_B64` to `$RUNNER_TEMP/sesame-h-release.jks` (outside the repo, not committed).
 3. Generates a runtime `local.properties` (chmod 600) with `sdk.dir` + the 4 signing keys.
 4. Builds, signs, runs `apksigner verify`, generates SHA-256 and changelog.
 5. Creates/updates the GitHub Release and uploads the universal APK + `.sha256`.
@@ -131,13 +131,13 @@ Only do this if the existing secret is broken or you need a brand-new key.
 ```bash
 export JAVA_HOME=/root/.local/share/mise/installs/java/17.0.20+101
 export PATH="$JAVA_HOME/bin:$PATH"
-KS=/tmp/sesame-f-release.jks
-ALIAS=sesame-f-release
+KS=/tmp/sesame-h-release.jks
+ALIAS=sesame-h-release
 PASS=$(openssl rand -base64 24 | tr -d '/+=\n' | head -c 24)
 keytool -genkeypair -v -keystore "$KS" -alias "$ALIAS" -keyalg RSA -keysize 2048 \
   -validity 10000 -storetype PKCS12 \
   -storepass "$PASS" -keypass "$PASS" \
-  -dname "CN=Sesame-F, OU=Daqinshihuang, O=Sesame-F, C=CN"
+  -dname "CN=Sesame-H, OU=Development, O=Sesame-H, C=CN"
 # verify it is readable
 keytool -list -keystore "$KS" -storepass "$PASS"
 # upload to repo secrets (values never appear in repo/logs)
@@ -158,8 +158,8 @@ Download from the Release and check identity + integrity:
 VER=1.5.15
 BT=/workspace/.android-sdk/build-tools/37.0.0
 TMP=/tmp/sf-verify && rm -rf "$TMP" && mkdir -p "$TMP"
-cd /workspace/Sesame-F
-# APK filename pattern: Sesame-F-Normal-v<VER>-signed.apk (+ .sha256)
+cd /workspace/Sesame-H
+# APK filename pattern: Sesame-H-Normal-v<VER>-signed.apk (+ .sha256)
 # Download via gh (handles auth/redirects more reliably than raw curl).
 gh release download "v$VER" --dir "$TMP"
 APK="$TMP/Sesame-F-Normal-v$VER-signed.apk"
@@ -177,8 +177,8 @@ curl -sIL -x http://127.0.0.1:18080 \
 ```
 
 Expected values to assert:
-- package: `io.github.daqinshihuang.sesame`
-- application-label: `芝麻粒-F`
+- package: `io.github.wskdnpl.sesameh`
+- application-label: `芝麻粒-H`
 - versionName matches the tag; versionCode = commit count at the release commit.
 - cert SHA-256 = `b2bd3e7fb80a680025587dda004e47287cbaf764309ec5742e85c8e52462401b` (consistent across releases).
 - computed sha256 == released `.sha256`.
@@ -195,7 +195,7 @@ import hashlib, pathlib, subprocess, sys
 root = pathlib.Path(sys.argv[1])
 aapt = '/workspace/.android-sdk/build-tools/37.0.0/aapt'
 apksigner = '/workspace/.android-sdk/build-tools/37.0.0/apksigner'
-apk = root / 'Sesame-F-Normal-v3.5.10-signed.apk'
+apk = root / 'Sesame-H-Normal-v3.5.10-signed.apk'
 badging = subprocess.check_output([aapt, 'dump', 'badging', str(apk)], text=True)
 for line in badging.splitlines():
     if line.startswith(('package:', 'application-label:')):
@@ -215,7 +215,7 @@ PY
 - **默认发布正式版**：创建 Release 时不要加 `--prerelease`，也不要事后改成 prerelease；
   只有用户明确说「测试版 / 预发布」时才加。发布后核对：
   `gh release view vX.Y.Z --json isDraft,isPrerelease` → 两者都为 `false`。
-- **Release 标题必须是 `芝麻粒-F X.Y.Z`**（CI 依据版本自动设置，不要加「正式版」等后缀）。
+- **Release 标题必须是 `芝麻粒-H X.Y.Z`**（CI 依据版本自动设置，不要加「正式版」等后缀）。
 - **`versionCode` 自动递增** = `git rev-list --count HEAD`（每次提交 +1），覆盖安装要求同证书且更高。
 - **签名证书基线（跨版本必须一致）**：
   `b2bd3e7fb80a680025587dda004e47287cbaf764309ec5742e85c8e52462401b`（SHA-256, V2 signer）。
@@ -292,7 +292,7 @@ only release action; assets always come from CI. Preview/share pages must use th
 ## 8. Liquid-glass visual tuning (hard-won lessons)
 
 Most test releases tweak the liquid-glass home screen in
-`app/src/main/java/io/github/daqinshihuang/sesame/ui/miuix/LiquidGlass.kt`.
+`app/src/main/java/io/github/wskdnpl/sesameh/ui/miuix/LiquidGlass.kt`.
 These lessons were paid for across many iterations — do not relearn them:
 
 - **Banding / "中间色块" root cause is NOT gradient quantization.** It is **shadow bleed-through**:
@@ -365,7 +365,7 @@ feat(好友) : 新增好友检测宽限期        ← 括号后有空格，禁�
 ### 提交前自检
 
 ```bash
-cd /workspace/Sesame-F
+cd /workspace/Sesame-H
 git log -1 --pretty=%s | grep -Eq '^(feat|fix|refactor|perf|style|docs|test|build|ci|chore|deps|release)(\([^()[:space:]]+\))?: .+[^。.]$' \
   && echo OK || echo '格式不符，按 §9 重写'
 ```

@@ -145,7 +145,7 @@
             android:name=".ui.SecKillWakeReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="io.github.daqinshihuang.sesame.seckill.wake" />
+                <action android:name="io.github.wskdnpl.sesameh.seckill.wake" />
             </intent-filter>
         </receiver>
 
@@ -153,8 +153,8 @@
             android:name=".ui.CloudBackupReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="io.github.daqinshihuang.sesame.cloudbackup.request" />
-                <action android:name="io.github.daqinshihuang.sesame.cloudbackup.daily" />
+                <action android:name="io.github.wskdnpl.sesameh.cloudbackup.request" />
+                <action android:name="io.github.wskdnpl.sesameh.cloudbackup.daily" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
@@ -209,7 +209,7 @@
             android:name=".ui.MainActivityAlias"
             android:enabled="true"
             android:exported="true"
-            android:targetActivity="io.github.daqinshihuang.sesame.ui.miuix.MiuixMainActivity">
+            android:targetActivity="io.github.wskdnpl.sesameh.ui.miuix.MiuixMainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

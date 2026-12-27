@@ -5,7 +5,7 @@
 # 用法：
 #   scripts/sync-module-store.sh \
 #     --main-repo Daqinshihuang/Sesame-F \
-#     --xposed-repo Xposed-Modules-Repo/io.github.daqinshihuang.sesame \
+#     --xposed-repo Xposed-Modules-Repo/io.github.wskdnpl.sesameh \
 #     [--tag v1.9.0] [--token <PAT>]
 #
 # 说明：
@@ -20,7 +20,7 @@ usage() {
 用法：scripts/sync-module-store.sh --main-repo <owner/repo> --xposed-repo <owner/repo> [--tag <tag>] [--token <PAT>]
 
   --main-repo    主仓库，例如 Daqinshihuang/Sesame-F
-  --xposed-repo  模块商店仓库，例如 Xposed-Modules-Repo/io.github.daqinshihuang.sesame
+  --xposed-repo  模块商店仓库，例如 Xposed-Modules-Repo/io.github.wskdnpl.sesameh
   --tag          主仓库 Release 的 tag；省略则取最新一条
   --token        目标仓库 Token；也可用环境变量 LSPOSED_REPO_TOKEN
   -h, --help     显示本帮助
