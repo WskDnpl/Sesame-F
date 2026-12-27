@@ -296,9 +296,9 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
     // 页内分类标签：初始选 initialLogType 对应的 tab，若被设置页禁用则取第一个启用的
     val initialTab = remember {
         val target = LogTab.fromLogType(initialLogType)
-        if (target.enabled) target else LogTab.enabledEntries.firstOrNull() ?: LogTab.RUNTIME
+        if (target.enabled) target else LogTab.defaultEntry
     }
-    // HorizontalPager 远处分页会完全销毁组合，主 Activity 持有并持久化当前分类；
+    // HorizontalPager 远处分页会完全销毁组合，主 Activity 在内存中持有当前分类；
     // 独立二级日志页仍只使用本地状态。
     val retainedTab = if (embedded) (activity as? MiuixMainActivity)?.selectedLogTab else null
     // 只持久化分类名（String）：枚举直接交给 rememberSaveable 在部分 ROM/R8 组合下
@@ -307,7 +307,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         mutableStateOf((retainedTab?.takeIf { it.enabled } ?: initialTab).name)
     }
     val currentTab = LogTab.entries.firstOrNull { it.name == currentTabName && it.enabled }
-        ?: LogTab.enabledEntries.firstOrNull() ?: LogTab.RUNTIME
+        ?: LogTab.defaultEntry
     LaunchedEffect(currentTab, embedded) {
         if (embedded) (activity as? MiuixMainActivity)?.updateSelectedLogTab(currentTab)
     }
@@ -328,7 +328,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
     }
     LaunchedEffect(tabsVersion) {
         if (!currentTab.enabled) {
-            currentTabName = (LogTab.enabledEntries.firstOrNull() ?: LogTab.RUNTIME).name
+            currentTabName = LogTab.defaultEntry.name
         }
     }
     // 每个文件一个增量读取器:只在文件真有新增时解析新增部分,避免运行日志每秒整份重读重解析

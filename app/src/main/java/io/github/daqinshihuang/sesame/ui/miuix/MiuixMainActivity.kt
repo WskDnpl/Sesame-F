@@ -170,20 +170,15 @@ class MiuixMainActivity : MiuixBaseActivity() {
     var frameworkInjection by mutableStateOf<String?>(null)
     var frameworkRoot by mutableStateOf<Boolean?>(null)
 
-    /** 日志分类同时保存在 Activity 与本地 UI 状态中，分页切换和进程重建后都能恢复。 */
-    var selectedLogTab by mutableStateOf(LogTab.RUNTIME)
+    /** 日志分类在 Activity 内存中保活（HorizontalPager 重组后不丢失），每次冷启动默认第一个页面。 */
+    var selectedLogTab by mutableStateOf(LogTab.defaultEntry)
 
     fun updateSelectedLogTab(tab: LogTab) {
         selectedLogTab = tab
-        getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
-            .putString(KEY_SELECTED_LOG_TAB, tab.name)
-            .apply()
     }
 
     private fun restoreSelectedLogTab() {
-        val savedName = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
-            .getString(KEY_SELECTED_LOG_TAB, null)
-        selectedLogTab = LogTab.entries.firstOrNull { it.name == savedName } ?: LogTab.RUNTIME
+        selectedLogTab = LogTab.defaultEntry
     }
 
     /** 是否已同意条款：界面与 onResume 共用同一份状态，避免两处判断不一致 */
@@ -243,7 +238,6 @@ class MiuixMainActivity : MiuixBaseActivity() {
 
     companion object {
         private const val UI_STATE_PREFS = "sesame_f_ui_state"
-        private const val KEY_SELECTED_LOG_TAB = "selected_log_tab"
 
         /** 最多探测次数:每次间隔 3 秒,共约 15 秒,覆盖 XposedService 冷启动绑定晚于 Activity 的情况 */
         private const val MAX_RUN_TYPE_PROBE_TIMES = 5
@@ -827,7 +821,7 @@ fun MainScreen(activity: MiuixMainActivity) {
                             // 自管理滚动，不套外层 verticalScroll；embedded 模式不再重复预留状态栏
                             ThemeSectionFontScale("logs") {
                                 LogScreen(
-                                    activity, LogType.RUNTIME, embedded = true, active = selectedTab == 1,
+                                    activity, LogTab.defaultLogType(), embedded = true, active = selectedTab == 1,
                                     bottomInset = (if (floatingNav) 88.dp else 12.dp) + navBarInset
                                 )
                             }

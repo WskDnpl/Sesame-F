@@ -7,7 +7,7 @@ import android.graphics.Typeface
 import androidx.compose.foundation.Image
 import io.github.daqinshihuang.sesame.ui.miuix.LogScreen
 import io.github.daqinshihuang.sesame.ui.miuix.LiquidGlass
-import io.github.daqinshihuang.sesame.ui.miuix.LogType
+import io.github.daqinshihuang.sesame.ui.miuix.LogTab
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -564,7 +564,7 @@ private fun RenderThemeNode(
                 Box(modifier.fillMaxSize().statusBarsPadding()) {
                     LogScreen(
                         activity = activity,
-                        initialLogType = LogType.RUNTIME,
+                        initialLogType = LogTab.defaultLogType(),
                         embedded = true,
                         categoryDropdown = ThemePrefs.logCategoryDropdown(node.bool("categoryDropdown") != false),
                         bottomInset = (if (LiquidGlass.floatingNavEnabled) 88.dp else 96.dp) + navBarInset

@@ -230,7 +230,7 @@ internal fun NativeThemeScreen(activity: MiuixMainActivity, native: HomeStyle, s
                         // 自管理滚动，不套外层 verticalScroll；embedded 模式不再重复预留状态栏
                         Box(Modifier.fillMaxSize().statusBarsPadding()) {
                             LogScreen(
-                                activity, LogType.RUNTIME, embedded = true,
+                                activity, LogTab.defaultLogType(), embedded = true,
                                 // 底部留出悬浮底栏高度，最后一行日志不被遮住；滚动时内容从底栏下方穿过
                                 bottomInset = dockClearance
                             )
