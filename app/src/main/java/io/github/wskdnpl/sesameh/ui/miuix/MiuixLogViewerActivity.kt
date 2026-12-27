@@ -599,6 +599,9 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // 运行日志按时间流贴底排布（最新在底部）；其余分类是成块的轮次卡片，
+    // 改为最新在上、顶部对齐，内容不足一屏时不会在标题栏下方留下大片空白。
+    val bottomAnchored = currentTab == LogTab.RUNTIME
     // 标配自动跟随到最新：reverseLayout 下索引 0 即最新一条（与右侧滚轮同向），
     // firstVisibleItemIndex==0 表示人停在底部。用户手动向上翻看历史时（不在底部 /
     // 正在滑动）暂停跟随，回到底部后自动恢复，无需设置开关。
@@ -692,7 +695,9 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
             if (baseline > 0 && info.size <= baseline) continue // 展开后的高度还没测出来
             val viewport = listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
             if (viewport > 0) {
-                listState.scrollToItem(index, (info.size - viewport).coerceAtLeast(0))
+                // 贴底模式下卡片从末尾向上撑开，需对齐到卡片底部；顶部模式下直接对齐卡片顶部
+                val offset = if (bottomAnchored) (info.size - viewport).coerceAtLeast(0) else 0
+                listState.scrollToItem(index, offset)
             }
             break
         }
@@ -755,17 +760,16 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                 } else {
                     LazyColumn(
                         state = listState,
-                        reverseLayout = true,
+                        // 运行日志最新在底部（贴底滚动）；其他分类最新在顶部，默认从标题栏下方开始显示
+                        reverseLayout = bottomAnchored,
                         // 左右只留 2dp：日志行长、折行多，边距越大可用宽度越少。
                         // 顶部按悬浮头高度整体下移视口：只靠 contentPadding 时它只作用于内容末端，
                         // 长列表在初始位置仍会把日志画到标题和分类条下面，造成文字重叠。
                         modifier = Modifier.fillMaxSize().padding(top = headerDp).padding(horizontal = 2.dp),
-                        // reverseLayout 下 Arrangement.Top 会把内容压到底部；运行日志保持贴底滚动，
-                        // 其他分类是成块的轮次卡片，内容不足一屏时改为顶部对齐，避免上方大片空白。
-                        verticalArrangement = if (currentTab == LogTab.RUNTIME) Arrangement.Top else Arrangement.Bottom,
-                        // reverseLayout 会交换内容起点/终点的 padding：top 对应列表终点（屏幕顶部），
-                        // bottom 对应列表起点（屏幕底部）。因此底栏留白必须写在 bottom，
-                        // 否则会像 3.9.6 那样把留白放到顶部、日志直接铺到底栏下面。
+                        verticalArrangement = Arrangement.Top,
+                        // 贴底模式（reverseLayout）下 padding 会交换方向：top 对应列表终点（屏幕顶部），
+                        // bottom 对应列表起点（屏幕底部）；顶部模式则按正常方向生效。
+                        // 两种模式下都是「顶部 8dp、底部留出底栏高度」。
                         contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPad)
                     ) {
                         itemsIndexed(
@@ -818,6 +822,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                 LogQuickScrollbar(
                     listState = listState,
                     itemCount = displayList.size,
+                    reverse = bottomAnchored,
                     onScrollingChanged = { quickScrolling = it },
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
@@ -1200,7 +1205,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                 ) {
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "回到底部",
+                        contentDescription = if (bottomAnchored) "回到底部" else "回到最新",
                         tint = MiuixTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp)
                     )
@@ -1598,18 +1603,19 @@ private fun AccountHeader(account: String, showDivider: Boolean) {
 
 /** 右侧快速滑动滚轮：点击/拖动快速跳转日志位置。 */
 @Composable
-private fun LogQuickScrollbar(listState: LazyListState, itemCount: Int, onScrollingChanged: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+private fun LogQuickScrollbar(listState: LazyListState, itemCount: Int, reverse: Boolean, onScrollingChanged: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var trackHeightPx by remember { mutableIntStateOf(0) }
     Box(
         modifier
             .onSizeChanged { trackHeightPx = it.height }
-            .pointerInput(itemCount, trackHeightPx) {
+            .pointerInput(itemCount, trackHeightPx, reverse) {
                 suspend fun scrollTo(y: Float) {
                     if (itemCount <= 1 || trackHeightPx <= 0) return
-                    val reverseIndex = (y / trackHeightPx * itemCount).toInt().coerceIn(0, itemCount - 1)
-                    // reverseLayout 下列表索引与视觉时间方向相反：上方旧时间，下方最新时间
-                    listState.scrollToItem(itemCount - 1 - reverseIndex)
+                    val position = (y / trackHeightPx * itemCount).toInt().coerceIn(0, itemCount - 1)
+                    // 贴底模式（reverseLayout）下列表索引与视觉时间方向相反：上方旧时间，下方最新时间；
+                    // 顶部模式索引顺序与视觉一致，直接按位置跳转。
+                    listState.scrollToItem(if (reverse) itemCount - 1 - position else position)
                 }
                 detectDragGestures(
                     onDragStart = { offset ->
@@ -1632,7 +1638,8 @@ private fun LogQuickScrollbar(listState: LazyListState, itemCount: Int, onScroll
             val first = listState.firstVisibleItemIndex +
                     if (viewport > 0) listState.firstVisibleItemScrollOffset.toFloat() / viewport else 0f
             val thumbHeight = (size.height / itemCount).coerceAtLeast(40.dp.toPx())
-            val progress = if (itemCount <= 1) 0f else (1f - first / (itemCount - 1)).coerceIn(0f, 1f)
+            val ratio = if (itemCount <= 1) 0f else (first / (itemCount - 1)).coerceIn(0f, 1f)
+            val progress = if (reverse) 1f - ratio else ratio
             val top = progress * (size.height - thumbHeight)
             drawRoundRect(
                 color = Color.Black.copy(alpha = 0.28f),
