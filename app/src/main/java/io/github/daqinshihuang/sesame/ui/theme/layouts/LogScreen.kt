@@ -61,6 +61,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.UnfoldLess
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -651,20 +653,19 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                             title = "日志", badge = "${filteredEntries.size} 条",
                             statusBars = !embedded,
                             transparentBackground = true,
+                            collapseClearAndShare = true,
                             actions = {
                                 // 按轮查看时提供一键收拢/展开:折叠后只剩各轮标题行,便于快速定位轮次
                                 if (viewMode == LogViewMode.BY_RUN) {
-                                    Text(
-                                        text = if (collapseAll) "展开" else "收拢",
-                                        fontSize = 14.sp,
-                                        color = CrystalTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { collapseAll = !collapseAll }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
+                                    IconButton(onClick = { collapseAll = !collapseAll }) {
+                                        Icon(
+                                            imageVector = if (collapseAll) Icons.Filled.UnfoldMore else Icons.Filled.UnfoldLess,
+                                            contentDescription = if (collapseAll) "展开" else "收拢",
+                                            tint = CrystalTheme.colorScheme.onBackground
+                                        )
+                                    }
                                     // 收拢与搜索均为高频操作，独立留空避免误触。
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(4.dp))
                                 }
                                 IconButton(onClick = { searchExpanded = true }) {
                                     Icon(
@@ -1122,6 +1123,8 @@ fun CrystalTopBar(
     onShare: (() -> Unit)? = null,
     onExecute: (() -> Unit)? = null,
     badge: String? = null,
+    /** 日志页把清空/分享收进「更多」菜单，避免顶栏按键过密 */
+    collapseClearAndShare: Boolean = false,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     val colors = CrystalTheme.colorScheme
@@ -1144,9 +1147,10 @@ fun CrystalTopBar(
             }
             Spacer(Modifier.height(6.dp))
         }
-        Row(Modifier.fillMaxWidth().clip(shape)
-            .background(colors.surfaceContainer.copy(alpha = if (transparentBackground) .72f else .88f))
-            .border(.8.dp, Color.White.copy(alpha = if (colors.dark) .1f else .85f), shape)
+        Row(Modifier.fillMaxWidth()
+            .then(if (transparentBackground) Modifier else Modifier.clip(shape)
+                .background(colors.surfaceContainer.copy(alpha = .88f))
+                .border(.8.dp, Color.White.copy(alpha = if (colors.dark) .1f else .85f), shape))
             .padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (badge != null) Arrangement.SpaceEvenly else Arrangement.Start) {
           if (badge == null) {
@@ -1194,22 +1198,32 @@ fun CrystalTopBar(
                     )
                 }
             }
-            if (onClear != null) {
-                IconButton(onClick = onClear) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = "删除",
-                        tint = CrystalTheme.colorScheme.primary
-                    )
+            if (collapseClearAndShare && (onClear != null || onShare != null)) {
+                LogMoreMenu(
+                    onShare = onShare,
+                    onClear = onClear,
+                    iconTint = CrystalTheme.colorScheme.primary,
+                    menuBackground = CrystalTheme.colorScheme.surfaceContainer,
+                    menuTextColor = CrystalTheme.colorScheme.onBackground
+                )
+            } else {
+                if (onClear != null) {
+                    IconButton(onClick = onClear) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = "删除",
+                            tint = CrystalTheme.colorScheme.primary
+                        )
+                    }
                 }
-            }
-            if (onShare != null) {
-                IconButton(onClick = onShare) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = "分享",
-                        tint = CrystalTheme.colorScheme.primary
-                    )
+                if (onShare != null) {
+                    IconButton(onClick = onShare) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = "分享",
+                            tint = CrystalTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
             if (onExecute != null) {
