@@ -465,6 +465,11 @@ public abstract class ModelTask extends Model {
                 recordSkipReason();
                 return false;
             }
+            // 只收能量时间(范围)内：除蚂蚁森林收集好友能量外不执行任何其它活动
+            if (Boolean.TRUE.equals(io.github.daqinshihuang.sesame.model.base.TaskCommon.IS_ENERGY_TIME)
+                    && !"AntForestV2".equals(getClass().getSimpleName())) {
+                return false;
+            }
         } catch (Exception e) {
             TodayLedger.skip(getName(), "条件检查异常：" + e.getClass().getSimpleName());
             Log.printStackTrace(e);

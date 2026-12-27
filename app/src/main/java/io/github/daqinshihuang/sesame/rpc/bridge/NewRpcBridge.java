@@ -425,6 +425,7 @@ if (innerMethod.getDeclaringClass() == Object.class) {
                         }
                     }
                     if (!rpcEntity.getHasResult()) {
+                        Log.error("RPC 超时(30s) | method: " + rpcEntity.getRequestMethod());
                         return null;
                     }
                     if (!rpcEntity.getHasError()) {
