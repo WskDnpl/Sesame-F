@@ -724,10 +724,10 @@ fun MainScreen(activity: MiuixMainActivity) {
             }
         },
         containerColor = if (customPage != null) Color.Transparent else pageBackground,
-        // 底部不再预留系统导航栏的高度：内容与页面底色一直铺到屏幕底部，
-        // 三键导航栏透明悬浮在内容之上，滚动时内容从按键下方穿过。
+        // 背景一直铺到屏幕边缘：顶部安全区交给实际内容消费，状态栏下方仍显示同一份背景/渐变；
+        // 底部不预留系统导航栏高度，三键导航栏透明悬浮在内容之上。
         contentWindowInsets = WindowInsets.safeDrawing.only(
-            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+            WindowInsetsSides.Horizontal
         )
     ) { padding ->
         if (customPage != null && declarativeTheme != null) {
@@ -820,6 +820,7 @@ fun MainScreen(activity: MiuixMainActivity) {
                         Box(
                             Modifier
                                 .fillMaxSize()
+                                .statusBarsPadding()
                                 .graphicsLayer { alpha = if (selectedTab == 1) 1f else 0f }
                         ) {
                             // 日志 tab 全屏嵌入日志查看页（横向分类条 + 日志列表），
@@ -836,6 +837,8 @@ fun MainScreen(activity: MiuixMainActivity) {
                         Column(
                             Modifier
                                 .fillMaxSize()
+                                // 页面背景延伸到状态栏下方，仅滚动内容避让状态栏。
+                                .statusBarsPadding()
                                 .verticalScroll(rememberScrollState(), enabled = !configDragging)
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                                 // 悬浮底栏时留出高度，最后一项不会被永久遮住；

@@ -188,8 +188,9 @@ open class MiuixBaseActivity : AppCompatActivity() {
                         // 让页面底色/内容直接延伸到系统按键下方（按键浮在内容之上）。
                         // 先补一遍 legacy 沉浸标志，避免主题重建后标志被系统还原。
                         applyImmersiveLayoutFlags()
-                        window.statusBarColor =
-                            if (backdropColor != null && hostStyle == null) Color.TRANSPARENT else systemBarColor
+                        // 状态栏始终透明：页面背景/壁纸延伸到状态栏下方，
+                        // 顶部安全区由各页面的顶栏或内容自行消费，避免状态栏出现独立色带。
+                        window.statusBarColor = Color.TRANSPARENT
                         // 选了三键导航 + 背景色时，导航栏直接用同一色调：
                         // 继续透明会被系统垫一层白/黑底，按键区就留下一条与页面不同的色带。
                         window.navigationBarColor =

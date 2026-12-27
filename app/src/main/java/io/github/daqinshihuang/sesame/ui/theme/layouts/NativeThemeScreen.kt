@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -190,10 +191,10 @@ internal fun NativeThemeScreen(activity: MiuixMainActivity, native: HomeStyle, s
 
     CrystalScreen(
         containerColor = pageBackground,
-        // 底部不再预留系统导航栏的高度：内容与页面底色一直铺到屏幕底部，
-        // 三键导航栏透明悬浮在内容之上，滚动时内容从按键下方穿过。
+        // 背景延伸到状态栏和导航栏下方；顶部安全区只施加在内容上，
+        // 状态栏下方仍显示完整的主题渐变。
         contentWindowInsets = WindowInsets.safeDrawing.only(
-            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+            WindowInsetsSides.Horizontal
         )
     ) { padding ->
         CompositionLocalProvider(LocalLiquidGlassBackdrop provides cardBackdrop) {
@@ -227,15 +228,19 @@ internal fun NativeThemeScreen(activity: MiuixMainActivity, native: HomeStyle, s
                     if (selectedTab == 1) {
                         // 日志 tab：直接全屏嵌入日志查看页（横向分类条 + 日志列表），
                         // 自管理滚动，不套外层 verticalScroll；embedded 模式不再重复预留状态栏
-                        LogScreen(
-                            activity, LogType.RUNTIME, embedded = true,
-                            // 底部留出悬浮底栏高度，最后一行日志不被遮住；滚动时内容从底栏下方穿过
-                            bottomInset = dockClearance
-                        )
+                        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                            LogScreen(
+                                activity, LogType.RUNTIME, embedded = true,
+                                // 底部留出悬浮底栏高度，最后一行日志不被遮住；滚动时内容从底栏下方穿过
+                                bottomInset = dockClearance
+                            )
+                        }
                     } else {
                         Column(
                             Modifier
                                 .fillMaxSize()
+                                // 滚动内容从状态栏下方开始，背景采样层仍覆盖整个屏幕。
+                                .statusBarsPadding()
                                 .verticalScroll(when (selectedTab) {
                                     2 -> configScroll
                                     3 -> settingsScroll
@@ -260,7 +265,7 @@ internal fun NativeThemeScreen(activity: MiuixMainActivity, native: HomeStyle, s
                 // 两种布局共用原生液态导航，开关只决定悬浮间距和底部承托面。
                 if (hideDock) ThemeManagerEscapeChip(
                     theme = activeTheme,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                    modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)
                 )
                 if (!hideDock) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .then(if (floatingNav) Modifier else Modifier.background(

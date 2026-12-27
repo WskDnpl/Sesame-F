@@ -232,7 +232,7 @@ fun ThemeDeclarativePage(
             val bottomShortcut = pinnedShortcut.second
             if (scrollNode != null && bottomShortcut != null) {
                 // 首页六个快捷入口固定在底部，其余内容在上方滚动（与参考图布局一致）
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         RenderThemeNode(
                             node = scrollNode,
@@ -268,7 +268,8 @@ fun ThemeDeclarativePage(
                     state = state,
                     actions = actions,
                     palette = palette,
-                    modifier = Modifier.fillMaxSize()
+                    // 只让页面内容避开状态栏，背景仍从屏幕顶部开始绘制。
+                    modifier = Modifier.fillMaxSize().statusBarsPadding()
                 )
             }
         }
