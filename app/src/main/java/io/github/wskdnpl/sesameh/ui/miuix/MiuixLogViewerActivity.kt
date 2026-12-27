@@ -756,12 +756,14 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                     LazyColumn(
                         state = listState,
                         reverseLayout = true,
-                        // 左右只留 2dp：日志行长、折行多，边距越大可用宽度越少
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp),
+                        // 左右只留 2dp：日志行长、折行多，边距越大可用宽度越少。
+                        // 顶部按悬浮头高度整体下移视口：只靠 contentPadding 时它只作用于内容末端，
+                        // 长列表在初始位置仍会把日志画到标题和分类条下面，造成文字重叠。
+                        modifier = Modifier.fillMaxSize().padding(top = headerDp).padding(horizontal = 2.dp),
                         verticalArrangement = Arrangement.Top,
                         // reverseLayout 会交换内容起点/终点的 padding：top 对应列表起点（屏幕底部），
-                        // bottom 对应列表终点（屏幕顶部）。按物理方向填反会导致正文穿到玻璃头下面。
-                        contentPadding = PaddingValues(top = listBottomPad, bottom = 8.dp + headerDp)
+                        // bottom 对应列表终点（屏幕顶部，已在悬浮头下方）。
+                        contentPadding = PaddingValues(top = listBottomPad, bottom = 8.dp)
                     ) {
                         itemsIndexed(
                             displayList,
