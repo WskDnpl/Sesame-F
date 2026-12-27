@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,10 +55,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.UnfoldLess
-import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -91,9 +91,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.daqinshihuang.sesame.util.FileUtil
@@ -868,11 +866,18 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                             actions = {
                                 // 按轮查看时提供一键收拢/展开:折叠后只剩各轮标题行,便于快速定位轮次
                                 if (viewMode == LogViewMode.BY_RUN) {
+                                    // 单个向下箭头：展开态向上（可收拢），收拢态向下（可展开），切换时平滑旋转
+                                    val collapseArrow by animateFloatAsState(
+                                        targetValue = if (collapseAll) 0f else 180f,
+                                        animationSpec = tween(200),
+                                        label = "collapseArrow"
+                                    )
                                     IconButton(onClick = { collapseAll = !collapseAll }) {
                                         Icon(
-                                            imageVector = if (collapseAll) Icons.Filled.UnfoldMore else Icons.Filled.UnfoldLess,
+                                            imageVector = Icons.Filled.KeyboardArrowDown,
                                             contentDescription = if (collapseAll) "展开" else "收拢",
-                                            tint = MiuixTheme.colorScheme.onBackground
+                                            tint = MiuixTheme.colorScheme.onBackground,
+                                            modifier = Modifier.rotate(collapseArrow)
                                         )
                                     }
                                     // 收拢与搜索均为高频操作，独立留空避免误触。
@@ -1722,6 +1727,8 @@ fun LogTopBar(
             )
             .then(if (statusBars) Modifier.statusBarsPadding() else Modifier)
     ) {
+        // 「更多」展开态与搜索展开态同构：整条顶栏原地替换为操作项，不弹出悬浮菜单
+        var moreExpanded by remember { mutableStateOf(false) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1741,6 +1748,14 @@ fun LogTopBar(
                 // 嵌入主界面时无返回按钮，标题左对齐留出与有返回键时一致的边距
                 Spacer(Modifier.width(12.dp))
             }
+            if (collapseClearAndShare && (onClear != null || onShare != null) && moreExpanded) {
+                LogMoreInlineActions(
+                    onShare = onShare?.let { { moreExpanded = false; it() } },
+                    onClear = onClear?.let { { moreExpanded = false; it() } },
+                    contentColor = MiuixTheme.colorScheme.onBackground,
+                    onDismiss = { moreExpanded = false }
+                )
+            } else {
             Column(Modifier.weight(1f)) {
                 Text(text = title, modifier = Modifier.basicMarquee(),
                     fontSize = if (subtitle == null) 18.sp else 16.sp,
@@ -1774,13 +1789,13 @@ fun LogTopBar(
                 }
             }
             if (collapseClearAndShare && (onClear != null || onShare != null)) {
-                LogMoreMenu(
-                    onShare = onShare,
-                    onClear = onClear,
-                    iconTint = MiuixTheme.colorScheme.onBackground,
-                    menuBackground = MiuixTheme.colorScheme.surfaceContainer,
-                    menuTextColor = MiuixTheme.colorScheme.onBackground
-                )
+                IconButton(onClick = { moreExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = "更多",
+                        tint = MiuixTheme.colorScheme.onBackground
+                    )
+                }
             } else {
                 if (onClear != null) {
                     IconButton(onClick = onClear) {
@@ -1810,68 +1825,67 @@ fun LogTopBar(
                     )
                 }
             }
+            }
         }
     }
 }
 
-/** 把清空与分享收进「更多」弹出菜单，顶栏只保留一个入口。 */
+/** 顶栏「更多」展开态：分享/清空与关闭键直接占满顶栏，整行保持同一高度、不向下悬浮。 */
 @Composable
-internal fun LogMoreMenu(
+internal fun RowScope.LogMoreInlineActions(
     onShare: (() -> Unit)?,
     onClear: (() -> Unit)?,
-    iconTint: Color,
-    menuBackground: Color,
-    menuTextColor: Color,
+    contentColor: Color,
+    onDismiss: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = iconTint)
-        }
-        if (expanded) {
-            Popup(
-                alignment = Alignment.TopEnd,
-                offset = IntOffset(0, 48),
-                onDismissRequest = { expanded = false }
+    Row(
+        Modifier.weight(1f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End)
+    ) {
+        if (onShare != null) {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onShare)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(menuBackground)
-                        .widthIn(min = 136.dp)
-                        .padding(vertical = 4.dp)
-                ) {
-                    if (onShare != null) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { expanded = false; onShare() }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.Share, contentDescription = null,
-                                tint = menuTextColor, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text("分享日志", fontSize = 14.sp, color = menuTextColor)
-                        }
-                    }
-                    if (onClear != null) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { expanded = false; onClear() }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Filled.Delete, contentDescription = null,
-                                tint = menuTextColor, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text("清空日志", fontSize = 14.sp, color = menuTextColor)
-                        }
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Filled.Share,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("分享日志", fontSize = 13.sp, color = contentColor, maxLines = 1)
             }
         }
+        if (onClear != null) {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onClear)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("清空日志", fontSize = 13.sp, color = contentColor, maxLines = 1)
+            }
+        }
+    }
+    IconButton(onClick = onDismiss) {
+        Icon(
+            imageVector = Icons.Filled.Close,
+            contentDescription = "收起更多",
+            tint = contentColor
+        )
     }
 }
 

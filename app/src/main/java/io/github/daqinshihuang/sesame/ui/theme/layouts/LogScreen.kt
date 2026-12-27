@@ -60,9 +60,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.UnfoldLess
-import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -657,11 +658,18 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                             actions = {
                                 // 按轮查看时提供一键收拢/展开:折叠后只剩各轮标题行,便于快速定位轮次
                                 if (viewMode == LogViewMode.BY_RUN) {
+                                    // 单个向下箭头：展开态向上（可收拢），收拢态向下（可展开），切换时平滑旋转
+                                    val collapseArrow by animateFloatAsState(
+                                        targetValue = if (collapseAll) 0f else 180f,
+                                        animationSpec = tween(200),
+                                        label = "collapseArrow"
+                                    )
                                     IconButton(onClick = { collapseAll = !collapseAll }) {
                                         Icon(
-                                            imageVector = if (collapseAll) Icons.Filled.UnfoldMore else Icons.Filled.UnfoldLess,
+                                            imageVector = Icons.Filled.KeyboardArrowDown,
                                             contentDescription = if (collapseAll) "展开" else "收拢",
-                                            tint = CrystalTheme.colorScheme.onBackground
+                                            tint = CrystalTheme.colorScheme.onBackground,
+                                            modifier = Modifier.rotate(collapseArrow)
                                         )
                                     }
                                     // 收拢与搜索均为高频操作，独立留空避免误触。
@@ -1131,6 +1139,8 @@ fun CrystalTopBar(
     val shape = RoundedCornerShape(LocalHomeStyle.current.corner)
     Column(Modifier.fillMaxWidth().then(if (statusBars) Modifier.statusBarsPadding() else Modifier)
         .padding(horizontal = CrystalPalette.pad, vertical = 6.dp)) {
+        // 「更多」展开态同样原地替换顶栏，不弹出悬浮菜单
+        var moreExpanded by remember { mutableStateOf(false) }
         if (badge != null && LocalHomeStyle.current!=HomeStyle.BLUE && onBack==null) {
             StyleHeader(title,badge,androidx.compose.material.icons.Icons.Filled.Search)
         } else if (badge != null) {
@@ -1166,6 +1176,14 @@ fun CrystalTopBar(
                 // 嵌入主界面时无返回按钮，标题左对齐留出与有返回键时一致的边距
                 Spacer(Modifier.width(12.dp))
             }
+            if (collapseClearAndShare && (onClear != null || onShare != null) && moreExpanded) {
+                LogMoreInlineActions(
+                    onShare = onShare?.let { { moreExpanded = false; it() } },
+                    onClear = onClear?.let { { moreExpanded = false; it() } },
+                    contentColor = CrystalTheme.colorScheme.primary,
+                    onDismiss = { moreExpanded = false }
+                )
+            } else {
             Text(
                 text = title,
                 modifier = Modifier
@@ -1176,7 +1194,6 @@ fun CrystalTopBar(
                 color = CrystalTheme.colorScheme.onBackground,
                 maxLines = 1
             )
-          }
             actions()
             if (onImport != null) {
                 IconButton(onClick = onImport) {
@@ -1199,13 +1216,13 @@ fun CrystalTopBar(
                 }
             }
             if (collapseClearAndShare && (onClear != null || onShare != null)) {
-                LogMoreMenu(
-                    onShare = onShare,
-                    onClear = onClear,
-                    iconTint = CrystalTheme.colorScheme.primary,
-                    menuBackground = CrystalTheme.colorScheme.surfaceContainer,
-                    menuTextColor = CrystalTheme.colorScheme.onBackground
-                )
+                IconButton(onClick = { moreExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = "更多",
+                        tint = CrystalTheme.colorScheme.primary
+                    )
+                }
             } else {
                 if (onClear != null) {
                     IconButton(onClick = onClear) {
@@ -1235,6 +1252,8 @@ fun CrystalTopBar(
                     )
                 }
             }
+            }
+          }
         }
     }
 }
