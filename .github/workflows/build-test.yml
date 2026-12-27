@@ -59,11 +59,11 @@ jobs:
             echo "Missing secret KEYSTORE_B64 (base64-encoded JKS)" >&2
             exit 2
           fi
-          printf '%s' "$ANDROID_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/sesame-f-release.jks"
+          printf '%s' "$ANDROID_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/sesame-h-release.jks"
 
       - name: Generate local.properties (runtime only, not committed)
         env:
-          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-f-release.jks
+          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-h-release.jks
           SESAME_RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SESAME_RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SESAME_RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -80,7 +80,7 @@ jobs:
 
       - name: Build and sign Release
         env:
-          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-f-release.jks
+          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-h-release.jks
           SESAME_RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SESAME_RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SESAME_RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -96,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           APK_SIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          APK="app/build/outputs/apk/normal/release/Sesame-F-Normal-v$VERSION-signed.apk"
+          APK="app/build/outputs/apk/normal/release/Sesame-H-Normal-v$VERSION-signed.apk"
           if [[ ! -f "$APK" ]]; then
             echo "Missing APK: $APK" >&2
             ls -la "$(dirname "$APK")" >&2 || true
@@ -112,8 +112,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.value }}
         uses: actions/upload-artifact@v4
         with:
-          name: Sesame-F-Normal-v${{ env.VERSION }}-signed
+          name: Sesame-H-Normal-v${{ env.VERSION }}-signed
           path: |
-            app/build/outputs/apk/normal/release/Sesame-F-Normal-v${{ env.VERSION }}-signed.apk
-            app/build/outputs/apk/normal/release/Sesame-F-Normal-v${{ env.VERSION }}-signed.apk.sha256
+            app/build/outputs/apk/normal/release/Sesame-H-Normal-v${{ env.VERSION }}-signed.apk
+            app/build/outputs/apk/normal/release/Sesame-H-Normal-v${{ env.VERSION }}-signed.apk.sha256
           if-no-files-found: error
