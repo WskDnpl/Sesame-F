@@ -77,13 +77,13 @@ jobs:
             echo "Missing secret KEYSTORE_B64 (base64-encoded JKS)" >&2
             exit 2
           fi
-          printf '%s' "$ANDROID_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/sesame-h-release.jks"
+          printf '%s' "$ANDROID_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/sesame-f-release.jks"
 
       # 运行时生成 local.properties：含 sdk.dir 与 4 个签名参数（值来自 repository secrets）。
       # 文件权限 600，被 .gitignore 忽略，不纳入版本控制，也不会出现在提交记录中。
       - name: Generate local.properties (runtime only, not committed)
         env:
-          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-h-release.jks
+          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-f-release.jks
           SESAME_RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SESAME_RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SESAME_RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -100,7 +100,7 @@ jobs:
 
       - name: Build and sign Release
         env:
-          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-h-release.jks
+          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-f-release.jks
           SESAME_RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SESAME_RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SESAME_RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -244,7 +244,7 @@ jobs:
           echo "Uploading ${#FILES[@]} asset(s):"
           printf '  %s\n' "${FILES[@]##*/}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "芝麻粒-H $VERSION" --notes-file release-notes.md $PRERELEASE_FLAG
+            gh release edit "$TAG" --title "芝麻粒-F $VERSION" --notes-file release-notes.md $PRERELEASE_FLAG
             # 移除不属于本次构建的旧附件（旧版本 / 旧图标包），只保留本次产物
             while IFS= read -r name; do
               [[ -z "$name" ]] && continue
@@ -260,5 +260,5 @@ jobs:
             gh release upload "$TAG" "${FILES[@]}" --clobber
           else
             gh release create "$TAG" "${FILES[@]}" \
-              --target "$GITHUB_SHA" --title "芝麻粒-H $VERSION" --notes-file release-notes.md $PRERELEASE_FLAG
+              --target "$GITHUB_SHA" --title "芝麻粒-F $VERSION" --notes-file release-notes.md $PRERELEASE_FLAG
           fi
