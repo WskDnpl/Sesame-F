@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 自适应图标前景：蚂蚁森林主题的绿色能量球、白芽、小蚂蚁与能量点（扁平矢量位图）。
+<!-- 自适应图标前景：扁平化三角色组合（白鸡、绿色小球、黄色圆桶）。
      图形按 62% 比例居中，落在系统 66dp 安全区内，圆形/方形遮罩都不会切到主体。 -->
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
     android:src="@drawable/ic_launcher_foreground_art"
