@@ -760,10 +760,13 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                         // 顶部按悬浮头高度整体下移视口：只靠 contentPadding 时它只作用于内容末端，
                         // 长列表在初始位置仍会把日志画到标题和分类条下面，造成文字重叠。
                         modifier = Modifier.fillMaxSize().padding(top = headerDp).padding(horizontal = 2.dp),
-                        verticalArrangement = Arrangement.Top,
-                        // reverseLayout 会交换内容起点/终点的 padding：top 对应列表起点（屏幕底部），
-                        // bottom 对应列表终点（屏幕顶部，已在悬浮头下方）。
-                        contentPadding = PaddingValues(top = listBottomPad, bottom = 8.dp)
+                        // reverseLayout 下 Arrangement.Top 会把内容压到底部；运行日志保持贴底滚动，
+                        // 其他分类是成块的轮次卡片，内容不足一屏时改为顶部对齐，避免上方大片空白。
+                        verticalArrangement = if (currentTab == LogTab.RUNTIME) Arrangement.Top else Arrangement.Bottom,
+                        // reverseLayout 会交换内容起点/终点的 padding：top 对应列表终点（屏幕顶部），
+                        // bottom 对应列表起点（屏幕底部）。因此底栏留白必须写在 bottom，
+                        // 否则会像 3.9.6 那样把留白放到顶部、日志直接铺到底栏下面。
+                        contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPad)
                     ) {
                         itemsIndexed(
                             displayList,
