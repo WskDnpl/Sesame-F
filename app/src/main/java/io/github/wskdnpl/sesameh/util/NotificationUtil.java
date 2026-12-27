@@ -244,24 +244,6 @@ public class NotificationUtil {
     private static long lastSelfHealLogTime = 0L;
     private static String lastSelfHealLogKey = null;
 
-    /** 宿主通知总开关或常驻渠道被关闭时返回原因，正常返回 null。 */
-    private static String notificationBlockReason() {
-        NotificationManager manager = mNotifyManager;
-        if (manager == null) {
-            return "宿主通知服务不可用";
-        }
-        if (!manager.areNotificationsEnabled()) {
-            return "宿主（支付宝）通知权限未开启";
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = manager.getNotificationChannel(CHANNEL_ID);
-            if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
-                return "「芝麻粒-H 常驻通知」渠道被关闭";
-            }
-        }
-        return null;
-    }
-
     /** 按原因限频输出自愈日志：原因不变时最多每 5 分钟一条。 */
     private static void logSelfHealState(String key, String message) {
         long now = System.currentTimeMillis();
@@ -278,18 +260,13 @@ public class NotificationUtil {
      * 表现就是「下拉通知栏挂不住，一点 X 就没了」。系统没有「通知被删除」的可靠回调
      * （NotificationListenerService 需要额外授权），这里定期查一次本应用活跃通知，
      * 发现常驻通知不在了就按当前标题正文重新发布。
-     * <p>只以「通知是否真的不在」作为补发依据，不再把 {@code !foregroundMode} 当作缺失；
-     * 权限/渠道被关时直接停止巡检并给出明确原因，连续失败则逐步拉长间隔并对日志限频。
+     * <p>不做通知权限/渠道检查：权限被关时也照常补发（系统会自行丢弃且不抛异常），
+     * 避免因宿主权限状态误判而停止巡检；连续失败则逐步拉长间隔并对日志限频。
      */
     private static final Runnable selfHealWatchdog = () -> {
         boolean keepWatching = true;
         try {
-            String blocked = notificationBlockReason();
-            if (blocked != null) {
-                // 通知权限或渠道被关：重发多少次都不会显示，停止巡检，只给一条明确提示
-                keepWatching = false;
-                logSelfHealState("blocked:" + blocked, "常驻通知不可用：" + blocked + "，请在系统设置中开启通知权限");
-            } else if (!wantsPersistentNotification()) {
+            if (!wantsPersistentNotification()) {
                 // 用户已关闭「状态栏禁删」且没走前台服务：不再补发，也不再排下一次巡检
                 keepWatching = false;
             } else if (!isNotificationAlive()) {
