@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 自适应图标前景：白色松树、闪电、圆环与气泡，取自新版图标（位图，保留原图立体高光）。
+<!-- 自适应图标前景：蚂蚁森林主题小树、笑脸太阳与水滴（位图，保留立体高光）。
      图形按 60% 比例居中，落在系统 66dp 安全区内，圆形/方形遮罩都不会切到主体。 -->
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
     android:src="@drawable/ic_launcher_foreground_art"
