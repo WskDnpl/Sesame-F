@@ -870,25 +870,30 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                             transparentBackground = true,
                             collapseClearAndShare = true,
                             actions = {
-                                // 按轮查看时提供一键收拢/展开:折叠后只剩各轮标题行,便于快速定位轮次
-                                if (viewMode == LogViewMode.BY_RUN) {
-                                    // 双箭头：展开态朝上（点击收拢），收拢态朝下（点击展开），切换时平滑旋转
-                                    val collapseArrow by animateFloatAsState(
-                                        targetValue = if (collapseAll) 0f else 180f,
-                                        animationSpec = tween(200),
-                                        label = "collapseArrow"
-                                    )
-                                    IconButton(onClick = { collapseAll = !collapseAll }) {
-                                        Icon(
-                                            imageVector = LogDoubleChevronDown,
-                                            contentDescription = if (collapseAll) "展开" else "收拢",
-                                            tint = MiuixTheme.colorScheme.onBackground,
-                                            modifier = Modifier.rotate(collapseArrow)
-                                        )
+                                // 一键收拢/展开:所有分类页常驻;折叠后只剩各轮标题行,便于快速定位轮次。
+                                // 逐条模式下首次点击先切到按轮聚合,并同步进入收拢态,使图标与动作一致。
+                                val collapseArrow by animateFloatAsState(
+                                    targetValue = if (collapseAll) 0f else 180f,
+                                    animationSpec = tween(200),
+                                    label = "collapseArrow"
+                                )
+                                IconButton(onClick = {
+                                    if (viewMode != LogViewMode.BY_RUN) {
+                                        viewMode = LogViewMode.BY_RUN
+                                        collapseAll = true
+                                    } else {
+                                        collapseAll = !collapseAll
                                     }
-                                    // 收拢与搜索均为高频操作，独立留空避免误触。
-                                    Spacer(Modifier.width(4.dp))
+                                }) {
+                                    Icon(
+                                        imageVector = LogDoubleChevronDown,
+                                        contentDescription = if (collapseAll) "展开" else "收拢",
+                                        tint = MiuixTheme.colorScheme.onBackground,
+                                        modifier = Modifier.rotate(collapseArrow)
+                                    )
                                 }
+                                // 收拢与搜索均为高频操作，独立留空避免误触。
+                                Spacer(Modifier.width(4.dp))
                                 IconButton(onClick = { searchExpanded = true }) {
                                     Icon(
                                         imageVector = Icons.Filled.Search,
