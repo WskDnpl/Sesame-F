@@ -34,6 +34,7 @@ REMOTES = {
     "remote-xu": "https://github.com/yu1989324402/Xu.git",
     "remote-gr": "https://github.com/Dragon813/Sesame-GR.git",
     "remote-lovesky": "https://github.com/Loveskyfullmoon/Sesame-Lovesky.git",
+    "remote-daqin": "https://github.com/Daqinshihuang/Sesame-F.git",
     "remote-xccado": "https://github.com/xccado/Xu.git",
     "remote-voltx": "https://github.com/aakk007/VoltX-Next.git",
 }

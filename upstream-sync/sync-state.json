@@ -22,6 +22,9 @@
     },
     "remote-voltx": {
       "commit": "c2e8b76ee21039995a868c9d599eb508139a055e"
+    },
+    "remote-daqin": {
+      "commit": "93a64ef5a42ac2c19954368eb09d6ed3f1cfb7a0"
     }
   }
 }
