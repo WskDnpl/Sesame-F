@@ -63,6 +63,8 @@ import androidx.compose.material.icons.filled.Upload
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -418,10 +420,36 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         listState.scrollToItem(0)
     }
 
+    // 刷新按钮状态：手动重新同步宿主日志并整份重读当前分类
+    var refreshing by remember(currentTab, account) { mutableStateOf(false) }
+
     // 宿主私有目录日志的增量拉取：内部带节流，可以在每秒的刷新循环里直接调用。
     // 运行日志一并同步：轮次锚点要从运行日志全文里提取，别的分类页也依赖它。
     val syncHostLogs: () -> Unit = {
         HostLogSync.sync((currentTab.types.map { it.prefix } + LogType.RUNTIME.prefix).distinct())
+    }
+
+    // 顶部刷新按钮：同步宿主最新日志后强制整份重读当前分类与轮次锚点，并回到最新（最底部）
+    val refreshLogs: () -> Unit = refresh@{
+        if (refreshing) return@refresh
+        scope.launch {
+            refreshing = true
+            try {
+                val parts = withContext(Dispatchers.IO) {
+                    syncHostLogs()
+                    currentTab.types.map { readers.getValue(it).reload(it.forAccount(account)) }
+                }
+                val anchors = withContext(Dispatchers.IO) { readRuntimeAnchors(account) }
+                entries = mergeLogParts(parts)
+                runtimeAnchors = anchors
+                loaded = true
+                revision++
+                listState.scrollToItem(0)
+                ToastUtil.show(context, "日志已刷新")
+            } finally {
+                refreshing = false
+            }
+        }
     }
 
     // 定时刷新:只读新增的字节并增量解析;有新条目才更新列表与滚动标记
@@ -545,12 +573,13 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                     LazyColumn(
                         state = listState,
                         reverseLayout = true,
-                        // 左右只留 8dp：日志折行多，沿用全局 14dp 会明显浪费横向空间
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                        // 左右只留 8dp：日志折行多，沿用全局 14dp 会明显浪费横向空间。
+                        // 顶部按悬浮头高度整体下移视口，避免日志正文画到标题与分类条下面。
+                        modifier = Modifier.fillMaxSize().padding(top = headerDp).padding(horizontal = 8.dp),
                         verticalArrangement = Arrangement.Top,
                         // reverseLayout 会交换内容起点/终点的 padding：top 对应列表起点（屏幕底部），
                         // bottom 对应列表终点（屏幕顶部）。按物理方向填反会导致正文穿到玻璃头下面。
-                        contentPadding = PaddingValues(top = listBottomPad, bottom = 8.dp + headerDp)
+                        contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPad)
                     ) {
                         itemsIndexed(
                             displayList,
@@ -656,29 +685,15 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                             transparentBackground = true,
                             collapseClearAndShare = true,
                             actions = {
-                                // 一键收拢/展开:所有分类页常驻;折叠后只剩各轮标题行,便于快速定位轮次。
-                                // 逐条模式下首次点击先切到按轮聚合,并同步进入收拢态,使图标与动作一致。
-                                val collapseArrow by animateFloatAsState(
-                                    targetValue = if (collapseAll) 0f else 180f,
-                                    animationSpec = tween(200),
-                                    label = "collapseArrow"
-                                )
-                                IconButton(onClick = {
-                                    if (viewMode != LogViewMode.BY_RUN) {
-                                        viewMode = LogViewMode.BY_RUN
-                                        collapseAll = true
-                                    } else {
-                                        collapseAll = !collapseAll
-                                    }
-                                }) {
+                                // 刷新日志：重新同步宿主日志并整份重读当前分类
+                                IconButton(onClick = refreshLogs) {
                                     Icon(
-                                        imageVector = LogDoubleChevronDown,
-                                        contentDescription = if (collapseAll) "展开" else "收拢",
-                                        tint = CrystalTheme.colorScheme.onBackground,
-                                        modifier = Modifier.rotate(collapseArrow)
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = "刷新日志",
+                                        tint = CrystalTheme.colorScheme.onBackground
                                     )
                                 }
-                                // 收拢与搜索均为高频操作，独立留空避免误触。
+                                // 刷新与搜索均为高频操作，独立留空避免误触。
                                 Spacer(Modifier.width(4.dp))
                                 IconButton(onClick = { searchExpanded = true }) {
                                     Icon(
@@ -900,21 +915,24 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                     }
                 }
             }
-            // 不在底部时显示「回到底部」，滑回底部自动隐藏；点击即跳到最新一条
-            // 只留一个悬浮箭头：不再画白色圆形底，和底栏一样直接“浮”在内容上
-            if (!atBottom && displayList.isNotEmpty()) {
+            // 右下角双向跳转按钮：停在底部时显示「回到顶部」（最早日志），
+            // 其他位置显示「回到底部」（最新日志）；列表不足一屏时自动隐藏。
+            if (displayList.isNotEmpty() && (!atBottom || listState.canScrollForward)) {
                 Box(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 6.dp, bottom = listBottomPad + 22.dp)
                         .clickable {
-                            scope.launch { listState.scrollToItem(0) }
+                            scope.launch {
+                                val target = if (atBottom) displayList.lastIndex else 0
+                                listState.scrollToItem(target)
+                            }
                         }
                         .padding(12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "回到底部",
+                        imageVector = if (atBottom) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (atBottom) "回到顶部" else "回到底部",
                         tint = CrystalTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp)
                     )

@@ -59,6 +59,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -599,9 +601,8 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    // 运行日志按时间流贴底排布（最新在底部）；其余分类是成块的轮次卡片，
-    // 改为最新在上、顶部对齐，内容不足一屏时不会在标题栏下方留下大片空白。
-    val bottomAnchored = currentTab == LogTab.RUNTIME
+    // 所有日志分类统一按时间流贴底排布（最新在底部、默认停在最底部）。
+    val bottomAnchored = true
     // 标配自动跟随到最新：reverseLayout 下索引 0 即最新一条（与右侧滚轮同向），
     // firstVisibleItemIndex==0 表示人停在底部。用户手动向上翻看历史时（不在底部 /
     // 正在滑动）暂停跟随，回到底部后自动恢复，无需设置开关。
@@ -623,10 +624,36 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         listState.scrollToItem(0)
     }
 
+    // 刷新按钮状态：手动重新同步宿主日志并整份重读当前分类
+    var refreshing by remember(currentTab, account) { mutableStateOf(false) }
+
     // 宿主私有目录日志的增量拉取：内部带节流，可以在每秒的刷新循环里直接调用。
     // 运行日志一并同步：轮次锚点要从运行日志全文里提取，别的分类页也依赖它。
     val syncHostLogs: () -> Unit = {
         HostLogSync.sync((currentTab.types.map { it.prefix } + LogType.RUNTIME.prefix).distinct())
+    }
+
+    // 顶部刷新按钮：同步宿主最新日志后强制整份重读当前分类与轮次锚点，并回到最新（最底部）
+    val refreshLogs: () -> Unit = refresh@{
+        if (refreshing) return@refresh
+        scope.launch {
+            refreshing = true
+            try {
+                val parts = withContext(Dispatchers.IO) {
+                    syncHostLogs()
+                    currentTab.types.map { readers.getValue(it).reload(it.forAccount(account)) }
+                }
+                val anchors = withContext(Dispatchers.IO) { readRuntimeAnchors(account) }
+                entries = mergeLogParts(parts)
+                runtimeAnchors = anchors
+                loaded = true
+                revision++
+                listState.scrollToItem(0)
+                ToastUtil.show(context, "日志已刷新")
+            } finally {
+                refreshing = false
+            }
+        }
     }
 
     // 定时刷新:只读新增的字节并增量解析;有新条目才更新列表与滚动标记
@@ -760,16 +787,16 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                 } else {
                     LazyColumn(
                         state = listState,
-                        // 运行日志最新在底部（贴底滚动）；其他分类最新在顶部，默认从标题栏下方开始显示
-                        reverseLayout = bottomAnchored,
+                        // 所有分类都最新在底部（贴底滚动），默认停在最底部
+                        reverseLayout = true,
                         // 左右只留 2dp：日志行长、折行多，边距越大可用宽度越少。
                         // 顶部按悬浮头高度整体下移视口：只靠 contentPadding 时它只作用于内容末端，
                         // 长列表在初始位置仍会把日志画到标题和分类条下面，造成文字重叠。
                         modifier = Modifier.fillMaxSize().padding(top = headerDp).padding(horizontal = 2.dp),
                         verticalArrangement = Arrangement.Top,
                         // 贴底模式（reverseLayout）下 padding 会交换方向：top 对应列表终点（屏幕顶部），
-                        // bottom 对应列表起点（屏幕底部）；顶部模式则按正常方向生效。
-                        // 两种模式下都是「顶部 8dp、底部留出底栏高度」。
+                        // bottom 对应列表起点（屏幕底部）。这里保持「顶部 8dp、底部留出底栏高度」，
+                        // 默认停在底栏上方，手动上滑查看历史时内容可以穿过底栏区域。
                         contentPadding = PaddingValues(top = 8.dp, bottom = listBottomPad)
                     ) {
                         itemsIndexed(
@@ -822,7 +849,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                 LogQuickScrollbar(
                     listState = listState,
                     itemCount = displayList.size,
-                    reverse = bottomAnchored,
+                    reverse = true,
                     onScrollingChanged = { quickScrolling = it },
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
@@ -889,29 +916,15 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                             transparentBackground = true,
                             collapseClearAndShare = true,
                             actions = {
-                                // 一键收拢/展开:所有分类页常驻;折叠后只剩各轮标题行,便于快速定位轮次。
-                                // 逐条模式下首次点击先切到按轮聚合,并同步进入收拢态,使图标与动作一致。
-                                val collapseArrow by animateFloatAsState(
-                                    targetValue = if (collapseAll) 0f else 180f,
-                                    animationSpec = tween(200),
-                                    label = "collapseArrow"
-                                )
-                                IconButton(onClick = {
-                                    if (viewMode != LogViewMode.BY_RUN) {
-                                        viewMode = LogViewMode.BY_RUN
-                                        collapseAll = true
-                                    } else {
-                                        collapseAll = !collapseAll
-                                    }
-                                }) {
+                                // 刷新日志：重新同步宿主日志并整份重读当前分类
+                                IconButton(onClick = refreshLogs) {
                                     Icon(
-                                        imageVector = LogDoubleChevronDown,
-                                        contentDescription = if (collapseAll) "展开" else "收拢",
-                                        tint = MiuixTheme.colorScheme.onBackground,
-                                        modifier = Modifier.rotate(collapseArrow)
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = "刷新日志",
+                                        tint = MiuixTheme.colorScheme.onBackground
                                     )
                                 }
-                                // 收拢与搜索均为高频操作，独立留空避免误触。
+                                // 刷新与搜索均为高频操作，独立留空避免误触。
                                 Spacer(Modifier.width(4.dp))
                                 IconButton(onClick = { searchExpanded = true }) {
                                     Icon(
@@ -1191,21 +1204,24 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                     }
                 }
             }
-            // 不在底部时显示「回到底部」，滑回底部自动隐藏；点击即跳到最新一条
-            // 只留一个悬浮箭头：不再画白色圆形底，和底栏一样直接“浮”在内容上
-            if (!atBottom && displayList.isNotEmpty()) {
+            // 右下角双向跳转按钮：停在底部时显示「回到顶部」（最早日志），
+            // 其他位置显示「回到底部」（最新日志）；列表不足一屏时自动隐藏。
+            if (displayList.isNotEmpty() && (!atBottom || listState.canScrollForward)) {
                 Box(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 6.dp, bottom = listBottomPad + 22.dp)
                         .clickable {
-                            scope.launch { listState.scrollToItem(0) }
+                            scope.launch {
+                                val target = if (atBottom) displayList.lastIndex else 0
+                                listState.scrollToItem(target)
+                            }
                         }
                         .padding(12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = if (bottomAnchored) "回到底部" else "回到最新",
+                        imageVector = if (atBottom) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (atBottom) "回到顶部" else "回到底部",
                         tint = MiuixTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp)
                     )
