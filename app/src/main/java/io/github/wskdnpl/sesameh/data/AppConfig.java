@@ -30,6 +30,39 @@ public class AppConfig {
     @JsonIgnore
     private boolean init;
 
+    // ===== 自定义支付宝版本号（全局，不分账号）=====
+    /** 开启后把支付宝对外暴露的 PackageInfo.versionName / versionCode 改成下面两个值 */
+    private Boolean fakeVersionEnabled = false;
+    /** 自定义 versionName（如 10.8.30.8000）；空则不覆盖 */
+    private String fakeVersionName = "";
+    /** 自定义 versionCode（long，如 1881）；<=0 则不覆盖 */
+    private Long fakeVersionCode = 0L;
+
+    // Kotlin(UI) 编译早于 Java 注解处理，显式写访问器，不依赖 lombok @Data 生成
+    public Boolean getFakeVersionEnabled() {
+        return fakeVersionEnabled;
+    }
+
+    public void setFakeVersionEnabled(Boolean value) {
+        fakeVersionEnabled = value;
+    }
+
+    public String getFakeVersionName() {
+        return fakeVersionName;
+    }
+
+    public void setFakeVersionName(String value) {
+        fakeVersionName = value == null ? "" : value;
+    }
+
+    public Long getFakeVersionCode() {
+        return fakeVersionCode;
+    }
+
+    public void setFakeVersionCode(Long value) {
+        fakeVersionCode = value == null ? 0L : value;
+    }
+
     private Boolean newUI = true;
     private Boolean languageSimplifiedChinese = true;
 
@@ -57,6 +90,8 @@ public class AppConfig {
     private Boolean enableViewErrorLog = true;
     private Boolean enableViewRuntimeLog = true;
     private Boolean logViewByRun = false;
+    /** 日志详略：true=详细（术语后补白话说明），false=简略（保持原始短句） */
+    private Boolean logVerboseDetail = true;
     /** 日志查看器：新日志到达时是否自动滚动到最新（默认开）。关闭后完全手动滚动。 */
     private Boolean logAutoFollow = true;
     /**
@@ -221,6 +256,15 @@ public class AppConfig {
 
     public void setLogViewByRun(Boolean value) {
         logViewByRun = value;
+    }
+
+    /** 日志详略：默认详细（给术语加上白话说明），关闭后只显示原始短句。 */
+    public Boolean getLogVerboseDetail() {
+        return logVerboseDetail;
+    }
+
+    public void setLogVerboseDetail(Boolean value) {
+        logVerboseDetail = value;
     }
 
     public Boolean getLogAutoFollow() { return logAutoFollow; }

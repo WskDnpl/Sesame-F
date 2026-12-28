@@ -115,6 +115,13 @@ public class AntForestV2 extends ModelTask {
     private IntegerModelField retryInterval;
     private SelectModelField dontCollectList;
 
+    /** 并发收取：只在「只收能量时间(范围)」窗口内启用，窗口外保持原节奏 */
+    BooleanModelField parallelCollect;
+    /** 并发收取 | 并发线程：同时处理的好友条数 */
+    IntegerModelField parallelThreads;
+    /** 好友主页查询节流实例：并发窗口内按线程数放宽，窗口结束恢复原值 */
+    private FixedOrRangeIntervalLimit friendHomeIntervalLimit;
+
     private BooleanModelField teamPriority;
     ChoiceModelField CollectSelfEnergyType;
 
@@ -154,6 +161,8 @@ public class AntForestV2 extends ModelTask {
     private SelectAndCountModelField wateredFriendList;
 
     private BooleanModelField doubleWaterFriendEnergy;
+    private BooleanModelField vitalityExchangeBenefit;
+    private SelectAndCountModelField vitality_ExchangeBenefitList;
     private BooleanModelField vitalitySecKill;
     BooleanModelField collectGiftBox;
     private BooleanModelField medicalHealth;
@@ -276,6 +285,16 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(advanceTime = new IntegerModelField("advanceTime", "提前时间(毫秒)", 0, 0, 500));
         modelFields.addField(tryCount = new IntegerModelField("tryCount", "尝试收取(次数)", 1, 0, 10));
         modelFields.addField(retryInterval = new IntegerModelField("retryInterval", "重试间隔(毫秒)", 1000, 0, 10000));
+        // 并发收取：窗口内多条线程同时跑不同好友，把「成熟即被抢」的时间差夺回来
+        modelFields.addField(parallelCollect = new BooleanModelField("parallelCollect", "并发收取", false)
+                .setDescription("打开后只在基础设置「只收能量时间(范围)」内生效：多条线程分头去不同好友家，成熟的那一刻同时开抢，"
+                        + "同一段窗口能跑完更多好友；窗口之外仍按原来的节奏单线程执行。"
+                        + "中途连续出错或命中风控会立即退回单线程节拍，不会把一次异常放大成整轮失败。"));
+        modelFields.addField(parallelThreads = new IntegerModelField("parallelThreads", "并发线程", 8, 1, 20)
+                .setDependsOn("parallelCollect")
+                .setDescription("同时开几条线程去收好友能量，1-20，默认 8。条数越多抢得越快，被风控盯上的概率也越高；"
+                        + "开太多会撞到节流下限（单次请求最快 40 毫秒一发），再加也不会更快，反而更容易被风控；"
+                        + "只在「只收能量时间」内生效，风控档位不为 0 时自动按 1 条执行。"));
         AntForestGame.addGameCenterFields(modelFields);
         modelFields.addField(CollectBombEnergyLimit = new IntegerModelField("CollectBombEnergyLimit", "单个炸弹能量大于该值收取", 0, 0, 100000));
         modelFields.addField(continuousUseCardOptions = new SelectAndCountModelField("continuousUseCardOptions", "连续兑换道具卡", new LinkedHashMap<>(), CustomOption::getContinuousUseCardOptions, "请填写使用次数(每日,0不限)"));
@@ -303,6 +322,9 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(helpFriendCollectType = new ChoiceModelField("helpFriendCollectType", "复活能量 | 动作", HelpFriendCollectType.NONE, HelpFriendCollectType.nickNames));
         modelFields.addField(helpFriendCollectList = new SelectModelField("helpFriendCollectList", "复活能量 | 好友列表", new LinkedHashSet<>(), AlipayUser::getList).setDependsOn("helpFriendCollectType"));
         modelFields.addField(helpFriendCollectListLimit = new IntegerModelField("helpFriendCollectListLimit", "复活好友能量下限(大于该值复活,0不限制)", 0, 0, 100000).setDependsOn("helpFriendCollectType"));
+        modelFields.addField(vitalityExchangeBenefit = new BooleanModelField("vitalityExchangeBenefit", "活力值 | 兑换权益", false)
+                .setDescription("用活力值兑换道具/皮肤：先刷新商城清单，再按勾选顺序逐个兑换，次数以右侧填写为准"));
+        modelFields.addField(vitality_ExchangeBenefitList = new SelectAndCountModelField("vitality_ExchangeBenefitList", "活力值 | 权益列表", new LinkedHashMap<>(), VitalityBenefit::getList, "请填写兑换次数(每日)", 1, 100).setDependsOn("vitalityExchangeBenefit"));
         modelFields.addField(vitalitySecKill = new BooleanModelField("vitalitySecKill", "活力值丨12点秒杀", false)
                 .setDescription("每天中午 12:00 活力值商店限量秒杀：只抢带折扣（秒杀价/划线价/限时）的皮肤或挂件，"
                         + "原价商品一律不兑；整点前校时预热，整点毫秒级连打，过点 5 分钟内补抢"));
@@ -363,7 +385,7 @@ public class AntForestV2 extends ModelTask {
         RpcIntervalLimit.addIntervalLimit("alipay.antforest.forest.h5.queryHomePage",
                 new FixedOrRangeIntervalLimit(queryInterval.getValue(), 10, 10000));
         RpcIntervalLimit.addIntervalLimit("alipay.antforest.forest.h5.queryFriendHomePage",
-                new FixedOrRangeIntervalLimit(queryInterval.getValue(), 10, 10000));
+                friendHomeIntervalLimit = new FixedOrRangeIntervalLimit(queryInterval.getValue(), 10, 10000));
         RpcIntervalLimit.addIntervalLimit("alipay.antmember.forest.h5.collectEnergy", 0);
         RpcIntervalLimit.addIntervalLimit("alipay.antmember.forest.h5.queryEnergyRanking", 100);
         RpcIntervalLimit.addIntervalLimit("alipay.antforest.forest.h5.fillUserRobFlag", 500);
@@ -385,6 +407,57 @@ public class AntForestV2 extends ModelTask {
         }
         Log.record("蚂蚁森林⏹️[" + stage + "]请求已熔断提前结束：" + ForestRequestGate.stopDetail());
         return true;
+    }
+
+    /**
+     * 本次好友收取可用的并发条数，返回 1 表示按原来的串行方式跑。
+     * <p>三个条件缺一不可：开关打开、当前正处在「只收能量时间(范围)」窗口内、风控档位为 L0。
+     * 任何一条不满足就回落到串行——既不让提速溢出到窗口之外，也不顶着风控继续加码。
+     */
+    int parallelCollectLines() {
+        if (parallelCollect == null || !parallelCollect.getValue()) {
+            return 1;
+        }
+        if (!TaskCommon.IS_ENERGY_TIME) {
+            return 1;
+        }
+        if (selfId != null && ForestCollectThrottle.level(selfId) > 0) {
+            return 1;
+        }
+        Integer configured = parallelThreads.getValue();
+        int lines = configured == null ? 1 : configured;
+        return Math.max(1, Math.min(20, lines));
+    }
+
+    /**
+     * 进入并发收取：把好友主页查询与收能量的公共节流按条数放宽。
+     * <p>RPC 间隔锁是全局的，不缩放的话多条线程仍旧逐条排队，并发只是换了个地方串行，
+     * 「抢在第一个收、覆盖更多好友」就无从谈起。
+     */
+    void applyParallelSpeedup(int lines) {
+        int factor = Math.max(1, lines);
+        if (friendHomeIntervalLimit != null) {
+            friendHomeIntervalLimit.setSpeedFactor(factor);
+        }
+        if (collectIntervalEntity != null) {
+            collectIntervalEntity.setSpeedFactor(factor);
+        }
+        if (doubleCollectIntervalEntity != null) {
+            doubleCollectIntervalEntity.setSpeedFactor(factor);
+        }
+    }
+
+    /** 退出并发收取：正常跑完与异常回退都调用，立刻恢复原节流，不放宽后的间隔留在窗口之外。 */
+    void clearParallelSpeedup() {
+        if (friendHomeIntervalLimit != null) {
+            friendHomeIntervalLimit.setSpeedFactor(1);
+        }
+        if (collectIntervalEntity != null) {
+            collectIntervalEntity.setSpeedFactor(1);
+        }
+        if (doubleCollectIntervalEntity != null) {
+            doubleCollectIntervalEntity.setSpeedFactor(1);
+        }
     }
 
     @Override
@@ -799,6 +872,9 @@ public class AntForestV2 extends ModelTask {
                 }
 
                 prop.giveProp();
+                if (vitalityExchangeBenefit.getValue()) {
+                    vitalityExchangeBenefit();
+                }
                 if (checkStopped("道具领取与兑换")) {
                     return;
                 }
@@ -1100,6 +1176,41 @@ public class AntForestV2 extends ModelTask {
             ExtensionsHandle.handleAlphaRequest("antForest", "extensions", usingProps);
         } catch (Throwable t) {
             Log.err(TAG, "forestExtensions err:", t);
+        }
+    }
+
+    private void vitalityExchangeBenefit() {
+        try {
+            // 清单当日拉一次即可：单轮最多 5 个分类共 20 多次请求，且它同时是配置页兑换选项的来源，
+            // 不能完全不拉；当日标记与重试逻辑都在 AntForestMall.getAllSkuInfo() 内部
+            AntForestMall.getAllSkuInfo();
+            Map<String, Integer> exchangeList = vitality_ExchangeBenefitList.getValue();
+            for (Map.Entry<String, Integer> entry : exchangeList.entrySet()) {
+                if (ForestRequestGate.isStopped()) {
+                    break;
+                }
+                String skuId = entry.getKey();
+                Integer count = entry.getValue();
+                if (count == null || count < 0) {
+                    continue;
+                }
+                // 失效 skuId（权益下架/换号/服务端改 ID）当日已判过就跳过，避免每轮刷屏并拖累后续任务
+                if (Status.hasFlagToday("forest::exchangeSkuMissing::" + skuId)) {
+                    continue;
+                }
+                // 每日次数之外再加硬循环上限：即便出现意外也不会空转
+                int loopCount = 0;
+                while (loopCount++ < count
+                        && Status.canVitalityExchangeBenefitToday(skuId, count)
+                        && AntForestMall.exchangeBenefit(skuId)) {
+                            if (ForestRequestGate.isStopped()) {
+                                break;
+                            }
+                    ForestRequestGate.pause(3000);
+                }
+            }
+        } catch (Throwable t) {
+            Log.err(TAG, "vitalityExchangeBenefit err:", t);
         }
     }
 

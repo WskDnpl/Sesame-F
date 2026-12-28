@@ -1015,6 +1015,32 @@ private fun logEntryTone(body: String): LogEntryTone = when {
     else -> LogEntryTone.NORMAL
 }
 
+/**
+ * 详细日志的白话注解：只解释容易误解的术语，按顺序取第一条命中，命中不到就不加。
+ * <p>简略模式（关闭「日志详略」）完全不加，保持原始短句。与 Miuix 日志页口径一致。
+ */
+private val LOG_VERBOSE_NOTES = listOf(
+    "熔断" to "（请求失败太多，已自动暂停该模块，属保护不是故障）",
+    "本轮无操作" to "（这一轮没有需要执行的任务）",
+    "无响应" to "（服务端没有返回数据）",
+    "风控" to "（触发了支付宝账号风控）",
+    "限流" to "（请求太快被服务端限速）",
+    "已暂停至" to "（到时间会自动恢复）",
+    "待领取" to "（有奖励还没领）"
+)
+
+private fun logVerboseNote(text: String): String {
+    if (text.isEmpty()) {
+        return ""
+    }
+    for (pair in LOG_VERBOSE_NOTES) {
+        if (pair.second.isNotEmpty() && text.contains(pair.first)) {
+            return pair.second
+        }
+    }
+    return ""
+}
+
 /** 参照 GR 的记录页：左侧时间 + 中间圆点竖线 + 右侧正文；封禁/失败等错误行会整行淡红高亮。 */
 @Composable
 fun LogTimelineRow(entry: LogEntry) {
@@ -1062,8 +1088,11 @@ fun LogTimelineRow(entry: LogEntry) {
             )
         }
         Column(Modifier.weight(1f).padding(end = 6.dp)) {
+            // 详细模式：给术语补一句白话说明，省得看不懂「熔断/无响应」到底是不是故障
+            val verbose = AppConfig.INSTANCE.logVerboseDetail ?: true
+            val note = remember(entry.body, verbose) { if (verbose) logVerboseNote(entry.body) else "" }
             Text(
-                text = entry.body,
+                text = if (note.isEmpty()) entry.body else entry.body + " " + note,
                 modifier = Modifier.fillMaxWidth(),
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
