@@ -1691,7 +1691,8 @@ internal fun configAccountRows(): List<Triple<String?, String, String?>> {
     val rows = ArrayList<Triple<String?, String, String?>>()
     try {
         val accounts = AccountSwitchConfig.getAccountSwitchAccounts().withIndex().associateBy { it.value.uid }
-        val dirs = FileUtil.CONFIG_DIRECTORY_FILE.listFiles().orEmpty().filter { it.isDirectory }
+        val dirs = FileUtil.CONFIG_DIRECTORY_FILE.listFiles().orEmpty()
+            .filter { it.isDirectory && !it.name.startsWith(".") && it.name != "global" }
         val ordered = dirs.sortedWith(compareBy(
             { accounts[it.name]?.value?.displayNumber?.takeIf { n -> n > 0 } ?: Int.MAX_VALUE },
             { accounts[it.name]?.index ?: Int.MAX_VALUE },
@@ -1925,7 +1926,12 @@ fun ConfigTab(activity: MiuixMainActivity, onAccountDragChange: (Boolean) -> Uni
                     ConfigV2.unload()
                 }
                 refreshKey++
-                ToastUtil.show(context, if (deleted) "已删除账号 ${target.second}" else "删除失败，请检查存储权限")
+                if (deleted) {
+                    ToastUtil.show(context, "已删除账号 ${target.second}")
+                } else {
+                    val reason = FileUtil.getLastDeleteError()
+                    ToastUtil.show(context, if (reason.isEmpty()) "删除失败，请检查存储权限" else "删除失败：$reason")
+                }
             },
             onDismiss = { pendingDelete = null }
         )

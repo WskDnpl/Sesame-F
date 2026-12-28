@@ -935,7 +935,7 @@ public class ConfigV2 {
         File[] dirs = FileUtil.CONFIG_DIRECTORY_FILE.listFiles();
         if (dirs != null) {
             for (File dir : dirs) {
-                if (!dir.isDirectory() || dir.getName().equals(userId)) {
+                if (!dir.isDirectory() || dir.getName().startsWith(".") || dir.getName().equals(userId)) {
                     continue;
                 }
                 if (Boolean.TRUE.equals(readModuleEnabledFromFile(new File(dir, "config_v2.json")))) {
@@ -1035,8 +1035,11 @@ public class ConfigV2 {
         File[] accountDirs = FileUtil.CONFIG_DIRECTORY_FILE.listFiles();
         if (accountDirs != null) {
             for (File dir : accountDirs) {
-                File config = dir.isDirectory() ? new File(dir, "config_v2.json") : null;
-                if (config != null && config.isFile()) {
+                if (!dir.isDirectory() || dir.getName().startsWith(".")) {
+                    continue;
+                }
+                File config = new File(dir, "config_v2.json");
+                if (config.isFile()) {
                     files.add(config);
                 }
             }

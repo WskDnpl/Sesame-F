@@ -155,7 +155,7 @@ class MiuixAIChatActivity : MiuixBaseActivity() {
                 )
                 try {
                     FileUtil.CONFIG_DIRECTORY_FILE.listFiles()?.sortedBy { it.name }?.forEach { dir ->
-                        if (!dir.isDirectory) return@forEach
+                        if (!dir.isDirectory || dir.name.startsWith(".")) return@forEach
                         val uid = dir.name
                         // 只读读取 self.json：不触碰全局 userMap，避免遍历账号时把其它账号的数据清掉
                         val entity = UserIdMap.peekSelf(uid)

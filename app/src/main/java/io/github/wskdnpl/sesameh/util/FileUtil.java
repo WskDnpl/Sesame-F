@@ -131,31 +131,125 @@ public class FileUtil {
         return fileDate.equals(todayDate);
     }
     
+    /** 上一次 deleteAccount 失败原因（供界面提示，不从日志里翻） */
+    private static volatile String lastDeleteError = "";
+
+    public static String getLastDeleteError() {
+        return lastDeleteError == null ? "" : lastDeleteError;
+    }
+
+    /** 能否安全作为配置目录的直接子目录名：允许历史遗留/非标准目录名，只挡住路径穿越 */
+    private static boolean isSafeConfigDirName(String name) {
+        return name != null && !name.isEmpty()
+                && !".".equals(name) && !"..".equals(name)
+                && name.indexOf('/') < 0 && name.indexOf('\\') < 0 && name.indexOf('\0') < 0;
+    }
+
     /**
      * 彻底删除一个账号：数据目录、滚动备份、旧版单文件配置。
      * <p>不保留任何「已删除」记录：该账号再次登录时目录会被正常重建，重新出现在列表里。
      * <p>序号（accountIndex.json）故意不回收——历史日志里的「账号N」必须仍指向该账号。
      */
     public static boolean deleteAccount(String userId) {
-        if (!isSafeUserId(userId)) {
+        lastDeleteError = "";
+        // 旧实现用 uid 白名单校验目录名：极端情况下配置目录里出现非白名单命名的目录
+        // （历史版本/中文目录/其他应用写入）会被判成无效账号却永远删不掉。
+        // 这里改为只校验「是配置目录的直接子项目」，并做 canonical 路径越界检查。
+        if (!isSafeConfigDirName(userId)) {
+            lastDeleteError = "目录名不合法";
             return false;
         }
-        boolean ok = deleteRecursively(new File(CONFIG_DIRECTORY_FILE, userId));
+        File accountDir = new File(CONFIG_DIRECTORY_FILE, userId);
+        try {
+            File canonicalParent = new File(CONFIG_DIRECTORY_FILE.getCanonicalPath());
+            File canonicalTarget = accountDir.getCanonicalFile();
+            if (!canonicalParent.equals(canonicalTarget.getParentFile()) || canonicalParent.equals(canonicalTarget)) {
+                lastDeleteError = "目录路径越界";
+                return false;
+            }
+        } catch (Throwable t) {
+            lastDeleteError = "目录路径解析失败";
+            Log.printStackTrace(TAG, t);
+            return false;
+        }
+        boolean ok = deleteRecursively(accountDir);
+        if (accountDir.exists()) {
+            // 极端情况兜底：目录里有删除不掉的文件（跨 UID / 权限异常 / 被占用）时，
+            // 尝试把残留目录改名成隐藏墓碑，各处账号列表会忽略隐藏目录，等于强制移除。
+            File tombstone = new File(CONFIG_DIRECTORY_FILE,
+                    ".deleted_" + userId + "_" + System.currentTimeMillis());
+            boolean renamed = false;
+            for (int attempt = 0; attempt < 2 && !renamed; attempt++) {
+                try {
+                    renamed = accountDir.renameTo(tombstone);
+                } catch (Throwable ignored) {
+                }
+                if (!renamed && attempt == 0) {
+                    try {
+                        Thread.sleep(120L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    deleteRecursively(accountDir);
+                }
+            }
+            if (renamed) {
+                Log.i(TAG, "deleteAccount 目录无法彻底删除，已改名隐藏: " + tombstone.getName());
+                ok = true;
+            } else {
+                ok = !accountDir.exists();
+                if (!ok) {
+                    lastDeleteError = "目录文件无法删除（可能缺少「所有文件访问权限」或文件被占用）";
+                    Log.i(TAG, "deleteAccount 删除失败: " + accountDir.getAbsolutePath());
+                    return false;
+                }
+            }
+        }
         File[] backups = getBackupDirectoryFile().listFiles();
         if (backups != null) {
             String prefix = BACKUP_FILE_PREFIX + userId + "_";
             for (File backup : backups) {
-                if (backup.isFile() && backup.getName().startsWith(prefix) && !backup.delete()) {
+                if (backup.isFile() && backup.getName().startsWith(prefix) && !deleteFileWithRetry(backup)) {
                     ok = false;
                 }
             }
         }
         // 旧版未分目录的配置：留着的话下次加载会把它迁移回来
         File legacyFile = new File(CONFIG_DIRECTORY_FILE, "config_v2-" + userId + ".json");
-        if (legacyFile.exists() && !legacyFile.delete()) {
+        if (legacyFile.exists() && !deleteFileWithRetry(legacyFile)) {
             ok = false;
         }
         return ok;
+    }
+
+    private static boolean deleteFileWithRetry(File file) {
+        if (file == null || !file.exists()) {
+            return true;
+        }
+        for (int attempt = 0; attempt < 3 && file.exists(); attempt++) {
+            try {
+                if (file.delete()) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                if (Files.deleteIfExists(file.toPath())) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+            if (attempt < 2) {
+                try {
+                    Thread.sleep(60L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        return !file.exists();
     }
     
     /** 递归删除目录/文件；不存在视为成功 */
@@ -166,13 +260,15 @@ public class FileUtil {
         boolean ok = true;
         if (file.isDirectory()) {
             File[] children = file.listFiles();
-            if (children != null) {
-                for (File child : children) {
-                    ok = deleteRecursively(child) && ok;
-                }
+            if (children == null) {
+                // 目录不可读/被占用：无法列出子项，后续走 rename 墓碑兜底
+                return false;
+            }
+            for (File child : children) {
+                ok = deleteRecursively(child) && ok;
             }
         }
-        return file.delete() && ok;
+        return deleteFileWithRetry(file) && ok;
     }
     
     // ===== 宿主进程存活探测（文件锁）=====
@@ -1009,7 +1105,8 @@ public class FileUtil {
         }
         Arrays.sort(dirs, Comparator.comparing(File::getName));
         for (File dir : dirs) {
-            if (dir.isDirectory() && new File(dir, "statistics.json").exists()) {
+            if (dir.isDirectory() && !dir.getName().startsWith(".")
+                    && new File(dir, "statistics.json").exists()) {
                 uids.add(dir.getName());
             }
         }

@@ -926,7 +926,7 @@ public class FriendWatch extends IdAndName {
     private static String resolveAvailableUserId() {
         try {
             java.io.File configDir = new java.io.File(FileUtil.MAIN_DIRECTORY_FILE, "config");
-            java.io.File[] accountDirs = configDir.listFiles(java.io.File::isDirectory);
+            java.io.File[] accountDirs = configDir.listFiles(f -> f.isDirectory() && !f.getName().startsWith("."));
             if (accountDirs != null) {
                 java.io.File newest = null;
                 java.io.File newestConfig = null;

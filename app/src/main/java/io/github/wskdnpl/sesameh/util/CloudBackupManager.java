@@ -357,7 +357,8 @@ public final class CloudBackupManager {
         }
         Arrays.sort(dirs, (a, b) -> a.getName().compareTo(b.getName()));
         for (File dir : dirs) {
-            if (dir.isDirectory() && USER_ID_PATTERN.matcher(dir.getName()).matches()) {
+            if (dir.isDirectory() && !dir.getName().startsWith(".")
+                    && USER_ID_PATTERN.matcher(dir.getName()).matches()) {
                 accounts.add(new AccountInfo(dir.getName(), resolveAccountLabel(dir.getName())));
             }
         }
@@ -891,7 +892,8 @@ public final class CloudBackupManager {
         }
         Arrays.sort(dirs, (a, b) -> a.getName().compareTo(b.getName()));
         for (File dir : dirs) {
-            if (dir.isDirectory() && USER_ID_PATTERN.matcher(dir.getName()).matches()) {
+            if (dir.isDirectory() && !dir.getName().startsWith(".")
+                    && USER_ID_PATTERN.matcher(dir.getName()).matches()) {
                 accounts.add(dir);
             }
         }

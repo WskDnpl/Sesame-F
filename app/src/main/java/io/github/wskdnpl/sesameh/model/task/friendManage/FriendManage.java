@@ -440,7 +440,7 @@ public class FriendManage extends ModelTask {
             File[] dirs = FileUtil.CONFIG_DIRECTORY_FILE.listFiles();
             if (dirs != null) {
                 for (File d : dirs) {
-                    if (d.isDirectory()) {
+                    if (d.isDirectory() && !d.getName().startsWith(".")) {
                         userId = d.getName();
                         break;
                     }
