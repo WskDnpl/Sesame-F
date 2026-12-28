@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -764,6 +765,35 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
     val systemNavBarBottom = if (embedded) 0.dp
         else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listBottomPad = bottomInset + systemNavBarBottom
+    // 左右滑动切换相邻分类：与顶部分类条点击等效，搜索展开时不触发。
+    val swipeTabThreshold = with(density) { 64.dp.toPx() }
+    val swipeTabsModifier = Modifier.pointerInput(currentTab, searchExpanded) {
+        if (searchExpanded) return@pointerInput
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onHorizontalDrag = { change, dragAmount ->
+                change.consume()
+                total += dragAmount
+            },
+            onDragEnd = {
+                val tabs = LogTab.enabledEntries
+                val index = tabs.indexOf(currentTab)
+                val target = when {
+                    total <= -swipeTabThreshold && index in 0 until tabs.lastIndex -> tabs[index + 1]
+                    total >= swipeTabThreshold && index > 0 -> tabs[index - 1]
+                    else -> null
+                }
+                if (target != null && target != currentTab) {
+                    currentTabName = target.name
+                    searchQuery = ""
+                    selectedTag = null
+                }
+                total = 0f
+            },
+            onDragCancel = { total = 0f }
+        )
+    }
 
     Scaffold(
         topBar = {},
@@ -772,8 +802,8 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            // ── 底层：可滚动内容，顶部预留 headerDp ──
-            Box(Modifier.fillMaxSize()) {
+            // ── 底层：可滚动内容，顶部预留 headerDp（左右滑动可切换分类）──
+            Box(Modifier.fillMaxSize().then(swipeTabsModifier)) {
                 // ── 日志列表 ────────────────────────────────────────────
                 if (filteredEntries.isEmpty()) {
                     Box(
@@ -863,6 +893,18 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                         .width(12.dp)
                         .fillMaxHeight()
                 )
+            }
+            // 运行日志的账号筛选：不再占用顶部固定行，改为悬浮在分类条下方，
+            // 让运行日志与其他分类的标题/分类条高度保持一致。
+            if (account != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(top = headerDp + 2.dp)
+                ) {
+                    RuntimeAccountBar(account, logNames) { selectedAccount = it }
+                }
             }
             // ── 上层：透明悬浮头（顶栏 + 分类条 + 条数 + 搜索）──
             // 不再绘制独立的玻璃/实色背景，标题与分类直接浮在页面背景之上，
@@ -999,7 +1041,6 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                         )
                     }
                     // ── 分类标签条:横向滚动,选中项胶囊高亮；长按拖动自由排序 ──
-                    if (account != null) RuntimeAccountBar(account, logNames) { selectedAccount = it }
                     val enabledTabs = remember(tabsVersion) { LogTab.enabledEntries }
                     val tabListState = rememberLazyListState()
                     var draggingTab by remember { mutableStateOf<LogTab?>(null) }
@@ -1705,6 +1746,7 @@ fun RunEntryCard(
     Column(
         Modifier
             .fillMaxWidth()
+            .padding(vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(liquidGlassCardBrush())
             .padding(horizontal = 8.dp, vertical = 6.dp)

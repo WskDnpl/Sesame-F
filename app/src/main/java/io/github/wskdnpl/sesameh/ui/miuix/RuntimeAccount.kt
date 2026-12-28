@@ -55,14 +55,22 @@ internal fun rememberLogAccountNames(activity: ComponentActivity): LogAccountNam
 @Composable
 private fun FilterChips(labels: List<String>, active: String, title: (String) -> String = { it }, select: (String) -> Unit) {
     val scheme = MiuixTheme.colorScheme
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(10.dp, 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // 悬浮样式：半透明胶囊底 + 紧凑条目，直接盖在日志列表上方也能看清
+    Row(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(50))
+            .background(scheme.surface.copy(alpha = .82f))
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         labels.forEach { label ->
             val selected = label == active
-            Text(title(label), fontSize = 14.sp, color = if (selected) scheme.onPrimary else scheme.onSurface,
+            Text(title(label), fontSize = 13.sp, color = if (selected) scheme.onPrimary else scheme.onSurface,
                 modifier = Modifier.clip(RoundedCornerShape(50))
                     .background(if (selected) scheme.primary else scheme.onSurface.copy(alpha = .08f))
-                    .clickable { select(label) }.padding(14.dp, 9.dp))
+                    .clickable { select(label) }.padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
 }
