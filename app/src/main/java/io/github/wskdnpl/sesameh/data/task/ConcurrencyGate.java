@@ -3,6 +3,7 @@ package io.github.wskdnpl.sesameh.data.task;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.wskdnpl.sesameh.data.AccountSwitchConfig;
+import io.github.wskdnpl.sesameh.hook.StartupGrace;
 import io.github.wskdnpl.sesameh.util.RunGeneration;
 
 /**
@@ -79,12 +80,15 @@ public final class ConcurrencyGate {
      */
     public static boolean tryAcquire(long timeoutMs) throws InterruptedException {
         long deadline = System.currentTimeMillis() + Math.max(0L, timeoutMs);
+        // 冷启动 / 清后台重开窗口内不放开配置的上限，先给前台渲染让路；
+        // limit() 仍返回配置值，避免设置页显示被临时降级误导。
+        int effectiveLimit = StartupGrace.effectiveConcurrencyLimit(limit.get());
         while (true) {
             if (RunGeneration.isStale()) {
                 return false;
             }
             int current = inUse.get();
-            if (current < limit.get() && inUse.compareAndSet(current, current + 1)) {
+            if (current < effectiveLimit && inUse.compareAndSet(current, current + 1)) {
                 return true;
             }
             if (System.currentTimeMillis() >= deadline) {

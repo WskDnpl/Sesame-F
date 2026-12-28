@@ -26,6 +26,7 @@ import io.github.wskdnpl.sesameh.util.TimeUtil;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.SynchronousQueue;
@@ -268,6 +269,21 @@ public abstract class ModelTask extends Model {
                     ConcurrencyGate.release();
                 }
                 NotificationUtil.trackTaskEnd(task.getName());
+                // 周期执行台账：记录本任务今日已运行/失败，并在本轮全部收尾时输出独立汇总日志
+                try {
+                    String cycleUid = UserIdMap.getCurrentUid();
+                    boolean cycleFailed = TodayLedger.FAILED.equals(ledgerState);
+                    TaskCycleTracker.markTaskRan(cycleUid, task.getName(),
+                            System.currentTimeMillis(), cycleFailed);
+                    // 把内存里仍未到期的定时子任务同步落盘（取消/失败时不动磁盘，留给后续恢复）
+                    task.syncPersistedChildTasks(cycleUid, ledgerState);
+                    if (!isAnyTaskRunning() && roundDispatching.get() <= 0) {
+                        TaskCycleTracker.logSummary(cycleUid, TaskCycleTracker.enabledTaskNames(),
+                                System.currentTimeMillis());
+                    }
+                } catch (Throwable ignored) {
+                    // 统计失败绝不影响任务收尾
+                }
                 // 云备份：本轮任务全部跑完后自动补一次备份（内部会再等 90 秒确认真的空闲）
                 io.github.wskdnpl.sesameh.hook.ApplicationHook.scheduleCloudBackupAfterTasks();
                 Log.unbindThreadAccountLabel();
@@ -362,6 +378,15 @@ public abstract class ModelTask extends Model {
         if (oldTask != null) {
             oldTask.cancel();
         }
+        // 记录未来定时到账本（超过 60 秒的子任务才落盘）：进程被杀/切号/清后台后仍能恢复
+        try {
+            Long execTime = childTask.getExecTime();
+            if (execTime != null) {
+                ChildTaskStore.record(childTask.getAccountUid(), getName(), childId, execTime);
+            }
+        } catch (Throwable ignored) {
+            // 持久化失败不影响子任务执行
+        }
         return true;
     }
 
@@ -372,6 +397,10 @@ public abstract class ModelTask extends Model {
             if (executor != null) {
                 // 通知执行器放锁外，别在 CHM 桶锁内调用可能阻塞的代码
                 executor.removeChildTask(removed);
+            }
+            try {
+                ChildTaskStore.remove(removed.getAccountUid(), getName(), childId);
+            } catch (Throwable ignored) {
             }
         }
     }
@@ -390,15 +419,99 @@ public abstract class ModelTask extends Model {
     /**
      * 子任务自己收尾时调用：按实例移除，避免同名的新子任务被误删。
      * <p>同名顶替是常态（同一 id 每轮都会重新登记），旧任务收尾时若按 id 直接删，
-     * 会把新任务从表里摘掉 —— 新任务就不再被 {@link #isAllTaskFinished()} 计入，
-     * 切号时它可能还在跑，表现为「两个账号同时处理同一个任务」。
+     * 会把表里新登记的子任务实例摘掉，导致后续清理和周期跳过时的保留判断都漏掉它。
      */
     public void removeChildTask(ChildModelTask childTask) {
         if (childTask == null) {
             return;
         }
+        boolean cancelled = Boolean.TRUE.equals(childTask.getIsCancel());
         // 只有表里登记的就是这一个实例时才移除
         childTaskMap.remove(childTask.getId(), childTask);
+        // 被取消（切号/停止/重排顶替）的子任务不能删待办记录：切号/停止要留给后续恢复，
+        // 重排顶替时同名新任务的 record 会覆盖；只有自然执行完且表里已无同名新任务才删。
+        if (!cancelled && !childTaskMap.containsKey(childTask.getId())) {
+            try {
+                ChildTaskStore.remove(childTask.getAccountUid(), getName(), childTask.getId());
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** 取当前账号 uid；宿主未就绪/异常时返回 null（待办文件回退主目录） */
+    static String currentAccountUid() {
+        try {
+            return UserIdMap.getCurrentUid();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * 主任务正常跑完后，把内存里仍未到期的定时子任务同步到磁盘待办。
+     * 本轮不再需要的旧记录会被清掉，避免下一轮因残留记录反复误触发恢复；取消/失败不清理，
+     * 留给后续轮次恢复重排。
+     */
+    void syncPersistedChildTasks(String uid, String ledgerState) {
+        if (!TodayLedger.DONE.equals(ledgerState)) {
+            return;
+        }
+        try {
+            Map<String, Long> pending = new java.util.LinkedHashMap<>();
+            long now = System.currentTimeMillis();
+            for (ChildModelTask child : childTaskMap.values()) {
+                if (child == null || Boolean.TRUE.equals(child.getIsCancel())) {
+                    continue;
+                }
+                Long execTime = child.getExecTime();
+                if (execTime != null && execTime > now) {
+                    pending.put(child.getId(), execTime);
+                }
+            }
+            ChildTaskStore.replaceTask(uid != null ? uid : currentAccountUid(), getName(), pending);
+        } catch (Throwable ignored) {
+            // 持久化失败不影响任务收尾
+        }
+    }
+
+    /**
+     * 任务被周期闸门跳过时保留已排入的定时子任务，返回仍待触发的数量。
+     * <p>定时子任务（蹲点投喂、睡觉/起床、偷榜、雇佣等）与主任务派发解耦：主任务本轮不跑，
+     * 不代表这些到点该执行的子任务失效。同进程内未到期的子任务继续留在原执行器里等待；
+     * 若执行器此前被清空/关闭，则重建执行器并重挂仍留在表里的未到期子任务，
+     * 保证周期限制不会把它们一并“跳过”。
+     */
+    public int retainChildTasksWhenThrottled() {
+        long now = System.currentTimeMillis();
+        List<ChildModelTask> pending = new ArrayList<>();
+        for (ChildModelTask child : childTaskMap.values()) {
+            if (child == null || Boolean.TRUE.equals(child.getIsCancel())) {
+                continue;
+            }
+            Long execTime = child.getExecTime();
+            if (execTime != null && execTime > now) {
+                pending.add(child);
+            }
+        }
+        if (pending.isEmpty()) {
+            return 0;
+        }
+        ChildTaskExecutor executor = childTaskExecutor;
+        if (executor == null || !executor.isUsable()) {
+            executor = newTimedTaskExecutor();
+            childTaskExecutor = executor;
+            for (ChildModelTask child : pending) {
+                try {
+                    child.rearm();
+                    if (!executor.addChildTask(child)) {
+                        Log.record(getName() + "定时子任务重挂失败：" + child.getId());
+                    }
+                } catch (Throwable t) {
+                    Log.printStackTrace(getName() + "定时子任务重挂异常", t);
+                }
+            }
+        }
+        return pending.size();
     }
 
     public Integer countChildTask() {
@@ -523,6 +636,12 @@ public abstract class ModelTask extends Model {
             childTaskExecutor.clearAllChildTask();
         }
         childTaskMap.clear();
+        // 停止只是清掉内存中的子任务，磁盘待办保留给切号切回/重启/清后台重开后的下一轮恢复；
+        // 立刻刷盘，避免紧接着进程被杀丢掉刚登记未落盘的定时任务
+        try {
+            ChildTaskStore.flushNow();
+        } catch (Throwable ignored) {
+        }
         TaskRun run = startRun;
         Thread runningThread = run == null ? null : run.thread;
         if (runningThread != null) {
@@ -564,6 +683,14 @@ public abstract class ModelTask extends Model {
     }
 
     public static void startAllTask(Boolean force) {
+        startAllTask(force, false);
+    }
+
+    /**
+     * @param bypassCycle true 表示手动点击「执行全部」或切号后的全量执行，不受周期间隔限制；
+     *                    自动轮次传 false，按「配置-基础」里的周期执行设定节流。
+     */
+    public static void startAllTask(Boolean force, boolean bypassCycle) {
         // 整轮开始：推进好友操作总线的轮次序号（好友清理/单删/加好友据此做同轮会话互斥）
         FriendOperationBus.onRoundStart();
         // 整轮开始：清零本轮收取能量。单分组执行（startGroupTask）不算整轮，故不在此清零
@@ -583,6 +710,46 @@ public abstract class ModelTask extends Model {
         roundDispatching.incrementAndGet();
         // 每轮把当前执行强度与并发线程留档：出问题时能对上当时的设置
         Log.record("本轮设置｜" + io.github.wskdnpl.sesameh.data.StressHint.current());
+        // 任务周期闸门：首次全跑，之后按「配置-基础」的设定间隔全跑；
+        // 间隔未到时只放行免周期任务（默认「森林」收能量），避免重启支付宝就全部重跑。
+        long cycleNow = System.currentTimeMillis();
+        boolean cycleEnabled = true;
+        int cycleHours = 6;
+        java.util.Set<String> exemptTasks = TaskCycleTracker.defaultExemptTasks();
+        String cycleUid = null;
+        try {
+            cycleEnabled = Boolean.TRUE.equals(BaseModel.getTaskCycleEnabled().getValue());
+            Integer configuredHours = BaseModel.getTaskCycleHours().getValue();
+            if (configuredHours != null) {
+                cycleHours = configuredHours;
+            }
+            java.util.Set<String> configuredExempt = BaseModel.getTaskCycleExempt().getValue();
+            if (configuredExempt != null) {
+                exemptTasks = configuredExempt;
+            }
+            cycleUid = UserIdMap.getCurrentUid();
+        } catch (Throwable t) {
+            Log.printStackTrace("任务周期配置读取失败，按默认6小时执行", t);
+        }
+        final boolean fullBatch;
+        if (bypassCycle || Boolean.TRUE.equals(force)) {
+            // 手动「执行全部」/切号全量执行：立即全跑，并把周期计时重置为本次执行时间，
+            // 避免手动跑完后自动轮次又按旧锚点（已到点）重复全跑一遍。
+            fullBatch = true;
+            try {
+                TaskCycleTracker.markFullBatchRan(cycleUid, cycleNow);
+            } catch (Throwable t) {
+                Log.printStackTrace("记录手动完整执行周期计时失败", t);
+            }
+        } else {
+            fullBatch = TaskCycleTracker.shouldRunFullBatch(cycleUid, cycleNow, cycleHours, cycleEnabled);
+        }
+        final Set<String> finalExemptTasks = exemptTasks;
+        final String finalCycleUid = cycleUid;
+        if (!fullBatch) {
+            Log.record("任务周期未到（" + TaskCycleTracker.clampIntervalHours(cycleHours)
+                    + " 小时），本轮仅执行免周期任务");
+        }
         try {
             for (Model model : getModelArray()) {
                 // 已停止就不再启动后续模型，否则 MAIN_TASK 会把整轮跑完
@@ -593,6 +760,41 @@ public abstract class ModelTask extends Model {
                 if (model != null) {
                     if (ModelType.TASK == model.getType()) {
                         ModelTask task = (ModelTask) model;
+                        if (!fullBatch && !TaskCycleTracker.isExempt(task.getName(), finalExemptTasks)) {
+                            // 周期只跳过主任务派发，不动已排入的定时子任务：保留/恢复未到期子任务，
+                            // 让蹲点投喂等仍能到点执行，不因本轮跳过而失效
+                            int pendingChildren = 0;
+                            try {
+                                pendingChildren = task.retainChildTasksWhenThrottled();
+                            } catch (Throwable t) {
+                                Log.printStackTrace(task.getName() + "周期跳过时保留定时子任务失败", t);
+                            }
+                            if (pendingChildren > 0) {
+                                TaskCycleTracker.markTaskThrottled(finalCycleUid, task.getName(), cycleNow);
+                                Log.record(task.getName() + "⏭️周期未到，保留 "
+                                        + pendingChildren + " 个定时子任务，到点仍会执行");
+                                continue;
+                            }
+                            // 内存里没有待办，但磁盘上有未到期的定时待办：
+                            // 说明子任务在重启/切号/清后台/停止任务时随内存丢过 → 本轮放行该任务一次，
+                            // 让它按账号重新排程（新定时会写回磁盘），而不是被周期直接跳过导致定时永久失效。
+                            int persistedPending = 0;
+                            try {
+                                if (task.isEnable()) {
+                                    persistedPending = ChildTaskStore.pendingCount(
+                                            finalCycleUid, task.getName(), cycleNow);
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            if (persistedPending > 0) {
+                                Log.record(task.getName() + "↩️周期未到，检测到 " + persistedPending
+                                        + " 个未到期定时子任务，本轮提前执行以恢复定时");
+                                // 不 continue：继续走 startTask 重排子任务
+                            } else {
+                                TaskCycleTracker.markTaskThrottled(finalCycleUid, task.getName(), cycleNow);
+                                continue;
+                            }
+                        }
                         // 并发闸门（排查报告 P1-5）：异步模型同时运行 ≤ MAX_CONCURRENT_TASKS，
                         // 等待槽位期间代际作废即放弃，避免停止后派发线程还被闸门挂着
                         boolean slotHeld = false;
@@ -630,6 +832,10 @@ public abstract class ModelTask extends Model {
         } finally {
             roundDispatching.decrementAndGet();
         }
+        // 派发结束后兜底写一次汇总：全被周期拦截、或异步任务结束早于派发循环退出时，
+        // 都不会有 mainRunnable 收尾来输出统计；长时间任务收尾时会再写一次最终统计。
+        TaskCycleTracker.logSummary(finalCycleUid, TaskCycleTracker.enabledTaskNames(),
+                System.currentTimeMillis());
     }
 
     /**
@@ -708,8 +914,10 @@ public abstract class ModelTask extends Model {
     }
 
     /**
-     * 本轮任务是否已全部结束（不含未来到点的定时子任务）。
-     * <p>自动切号用它判断"当前账号跑完了没有"：模型线程都退出、且没有仍在等待触发的子任务，才允许切号。
+     * 本轮任务是否已全部结束：只看主任务线程表与本轮派发状态，
+     * <b>不看</b>未来到点的定时子任务（蹲点投喂、睡觉/起床、偷榜、雇佣等）。
+     * <p>自动切号用它判断"当前账号跑完了没有"：长延时子任务（如一个半小时后的蹲点喂鸡）
+     * 不应把切号拖住一个多小时，主任务跑完即可判定结束。
      */
     public static boolean isAllTaskFinished() {
         // 正在派发新一轮：还有模型没起跑，此时线程表为空也不代表本轮跑完
@@ -728,22 +936,6 @@ public abstract class ModelTask extends Model {
             // 判定成「本轮已跑完」→ 切号切在半路 → 两个账号同时处理同一个任务。
             for (Map.Entry<ModelTask, TaskRun> entry : MAIN_TASK_MAP.entrySet()) {
                 MAIN_TASK_MAP.remove(entry.getKey(), entry.getValue());
-            }
-        }
-        long now = System.currentTimeMillis();
-        for (Model model : getModelArray()) {
-            if (model == null || ModelType.TASK != model.getType()) {
-                continue;
-            }
-            ModelTask task = (ModelTask) model;
-            for (ChildModelTask childTask : task.childTaskMap.values()) {
-                if (childTask == null || Boolean.TRUE.equals(childTask.getIsCancel())) {
-                    continue;
-                }
-                Long execTime = childTask.getExecTime();
-                if (execTime == null || execTime <= 0 || execTime <= now) {
-                    return false;
-                }
             }
         }
         return true;
@@ -835,6 +1027,9 @@ public abstract class ModelTask extends Model {
 
         /** 创建时的账号简称：子任务线程用它把日志归到正确的账号下 */
         private final String accountLabel;
+        /** 创建时所属账号 uid：切号后旧子任务收尾/取消不能按新账号删持久化待办 */
+        @Getter
+        private final String accountUid;
         /** 创建时所属轮次：普通线程池不会自动继承 ThreadLocal。 */
         private final TodayLedger.Entry ledgerEntry;
 
@@ -894,6 +1089,7 @@ public abstract class ModelTask extends Model {
              * 看上去就是「两个账号在处理同一个任务」。
              */
             this.accountLabel = Log.getAccountLabel();
+            this.accountUid = currentAccountUid();
             this.ledgerEntry = TodayLedger.current();
         }
 
@@ -964,6 +1160,18 @@ public abstract class ModelTask extends Model {
                 } catch (Exception e) {
                     Log.printStackTrace(e);
                 }
+            }
+        }
+
+        /**
+         * 重新挂载前清理残留的取消状态与旧取消动作。
+         * <p>仅用于「周期跳过主任务时恢复仍待触发的定时子任务」：此时子任务逻辑上仍有效，
+         * 只是原执行器被关闭导致提交失效；正常停止/切号后的子任务不会走这里。
+         */
+        void rearm() {
+            synchronized (this) {
+                isCancel = false;
+                cancelTask = null;
             }
         }
 

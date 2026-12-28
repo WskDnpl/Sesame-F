@@ -51,6 +51,7 @@ import io.github.wskdnpl.sesameh.data.Model
 import io.github.wskdnpl.sesameh.data.ModelConfig
 import io.github.wskdnpl.sesameh.data.ModelField
 import io.github.wskdnpl.sesameh.data.ModelGroup
+import io.github.wskdnpl.sesameh.data.task.TaskCycleTracker
 import io.github.wskdnpl.sesameh.data.modelFieldExt.ChoiceModelField
 import io.github.wskdnpl.sesameh.data.modelFieldExt.EmptyModelField
 import io.github.wskdnpl.sesameh.data.modelFieldExt.IntegerModelField
@@ -676,6 +677,15 @@ private fun GroupFieldRow(
         val field = row.field
         if (row.modelCode == "AntOrchard" && field.code == "orchardAgriSupport") {
             AgriSupportSwitch(field = field, onFieldChanged = onDependencyChanged)
+            return@Column
+        }
+        if (groupCode == "BASE" && field.code == "taskCycleLastRun") {
+            // 上次运行时间属于运行台账而非配置项，只读展示
+            ArrowPreference(
+                title = field.name ?: "上次运行",
+                summary = TaskCycleTracker.lastRunText(userId),
+                onClick = {}
+            )
             return@Column
         }
         when (field.type) {

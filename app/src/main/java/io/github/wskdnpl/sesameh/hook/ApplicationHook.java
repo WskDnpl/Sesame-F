@@ -64,6 +64,7 @@ import io.github.wskdnpl.sesameh.data.RunType;
 import io.github.wskdnpl.sesameh.data.TokenConfig;
 import io.github.wskdnpl.sesameh.data.ViewAppInfo;
 import io.github.wskdnpl.sesameh.data.task.BaseTask;
+import io.github.wskdnpl.sesameh.data.task.ConcurrencyGate;
 import io.github.wskdnpl.sesameh.data.task.ModelTask;
 import io.github.wskdnpl.sesameh.entity.AlipayVersion;
 import io.github.wskdnpl.sesameh.entity.FriendWatch;
@@ -1216,17 +1217,10 @@ public class ApplicationHook {
             Log.err(TAG, "read host version err:", t);
         }
         // 自定义版本号：必须在本模块读完真实 alipayVersion 之后再挂，否则 AlipayVersionProfile 的
-        // 版本适配会跟着伪造成旧版规则。下载拦截（只记更新包地址、不实际下载）一起在此装配。
-        try {
-            FakeVersionHook.install(classLoader);
-        } catch (Throwable t) {
-            Log.printStackTrace(TAG + " FakeVersionHook.install", t);
-        }
-        try {
-            UpdateDownloadHook.install(classLoader);
-        } catch (Throwable t) {
-            Log.printStackTrace(TAG + " UpdateDownloadHook.install", t);
-        }
+        // 版本适配会跟着伪造成旧版规则。下载拦截（只记更新包地址、不实际下载）一起装配。
+        // 两者都是后补的新 Hook，从主线程冷启动路径挪到前台让路窗口之后，避免首屏卡顿；
+        // 模块自己的 AlipayVersion 用的是真实版本，不受安装时机影响。
+        scheduleWarmupHooks();
         try {
             AlipayMiniMarkHelper.init(classLoader);
             AuthCodeHelper.init(classLoader);
@@ -1242,13 +1236,48 @@ public class ApplicationHook {
     }
 
     /**
+     * 延迟安装启动期非关键 Hook（自定义支付宝版本号、更新包下载拦截）。
+     * <p>冷启动 / 清后台立即重开时，支付宝主线程要优先渲染首页；这两个 Hook 只影响
+     * 后续对外版本呈现与更新包拦截，晚几秒安装不影响功能，也不改模块内部的真实版本判定。
+     * 投递失败时退回同步安装，保证功能不丢。
+     */
+    private static void scheduleWarmupHooks() {
+        final ClassLoader cl = classLoader;
+        long delay = StartupGrace.deferHookUntilAfterGrace(DevicePerf.deferredHookDelayMs(context));
+        try {
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    FakeVersionHook.install(cl);
+                } catch (Throwable t) {
+                    Log.printStackTrace(TAG + " FakeVersionHook.install", t);
+                }
+                try {
+                    UpdateDownloadHook.install(cl);
+                } catch (Throwable t) {
+                    Log.printStackTrace(TAG + " UpdateDownloadHook.install", t);
+                }
+            }, delay);
+        } catch (Throwable t) {
+            Log.printStackTrace(TAG + "#延迟安装启动期 Hook", t);
+            try {
+                FakeVersionHook.install(cl);
+            } catch (Throwable ignored) {
+            }
+            try {
+                UpdateDownloadHook.install(cl);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /**
      * 延迟安装抓包 Hook：开关打开时模块 App 的 reloadConfig 会立即补装，不必重启支付宝；
      * 这里只负责「重启时开关本来就没关」的场景，并把安装挪出冷启动路径。
      * <p>凭证自动更新是独立的轻量通道，与调试开关无关，必须始终安装，
      * 否则调试关闭时（默认）凭证功能形同虚设。
      */
     private void scheduleDeferredCaptureHook() {
-        long delay = DevicePerf.deferredHookDelayMs(context);
+        long delay = StartupGrace.deferHookUntilAfterGrace(DevicePerf.deferredHookDelayMs(context));
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             try {
                 if (CredentialCapture.isEnabled()) {
@@ -1501,8 +1530,9 @@ public class ApplicationHook {
         // destroyHandler 只是通知旧模型线程作废，它们要到下一个检查点才真正退出。
         // 这里等它们退完再建新模型，否则新旧两代任务会同时跑 ——
         // 切号时就是「上一个账号的收尾动作」与「新账号的任务」重叠。
-        if (!ModelTask.waitForAllTaskStopped(TASK_STOP_WAIT_MILLIS)) {
-            Log.record("旧任务未在 " + (TASK_STOP_WAIT_MILLIS / 1000) + " 秒内退出，继续重载");
+        long taskStopWait = StartupGrace.taskStopWaitMillis();
+        if (!ModelTask.waitForAllTaskStopped(taskStopWait)) {
+            Log.record("旧任务未在 " + (taskStopWait / 1000) + " 秒内退出，继续重载");
         }
         try {
             if (force) {
@@ -1568,8 +1598,10 @@ public class ApplicationHook {
                 setWakenAtTimeAlarm();
                 installRpcRecordHook();
                 // 捕获宿主 mtopsdk 实例供 MtopSender 复用(芝麻狗/体育乐游记等); capture 常驻,
-                // 仅请求/响应明文 dump 受「抓包记录」开关门控, 避免刷屏
-                installMtopDumpHooks(classLoader);
+                // 仅请求/响应明文 dump 受「抓包记录」开关门控, 避免刷屏。
+                // 启动让路窗口内主动加载 mtopsdk 会连带初始化宿主一批类，挪到窗口结束后装；
+                // 本轮任务同样延后到窗口结束，不会出现基座未就绪的空窗。
+                scheduleMtopDumpHooks(classLoader);
                 NotificationUtil.start(service);
                 CaptchaHook.setupHook(classLoader);
                 Model.bootAllModel(classLoader);
@@ -1758,6 +1790,21 @@ public class ApplicationHook {
         }
         mtopBuilderLocated = located;
         return located;
+    }
+
+    /** 前台让路窗口内不主动加载 mtopsdk，等窗口结束再装捕获 Hook（重复投递由内部幂等标记兜底） */
+    private static void scheduleMtopDumpHooks(final ClassLoader cl) {
+        long remain = StartupGrace.remainMillis();
+        if (remain <= 0L) {
+            installMtopDumpHooks(cl);
+            return;
+        }
+        try {
+            new Handler(Looper.getMainLooper()).postDelayed(() -> installMtopDumpHooks(cl), remain + 300L);
+        } catch (Throwable t) {
+            Log.err(TAG, "延迟安装 mtop 捕获 Hook 失败，改为立即安装:", t);
+            installMtopDumpHooks(cl);
+        }
     }
 
     /**
@@ -2611,7 +2658,45 @@ public class ApplicationHook {
         }
     }
 
+    /** 前台让路结束后的续排 Runnable：具名，stopHandler 可摘除，不使用无法撤销的 lambda */
+    private static final Runnable GRACE_RESUME = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                execHandler();
+            } catch (Throwable t) {
+                Log.printStackTrace(TAG + "#前台让路结束后恢复执行失败", t);
+            }
+        }
+    };
+
+    private static volatile long lastGraceDeferLogAt = 0L;
+
     private static void execHandler() {
+        /*
+         * 冷启动 / 清后台后立即重开：先给支付宝前台渲染让路，旧任务已收束、非关键 Hook 已延后，
+         * 本轮派发也挪到让路窗口结束之后，避免新旧两代任务与首屏争抢 CPU/内存（卡顿、偶发闪退）。
+         * 这里不直接走 execDelayedHandler：极限性能模式会把所有排期强制压到 1 秒，破坏让路窗口。
+         */
+        if (StartupGrace.isActive()) {
+            Handler handler = mainHandler;
+            if (handler != null) {
+                long delay = Math.max(1_000L, StartupGrace.remainMillis() + 300L);
+                handler.removeCallbacks(MAIN_TICK);
+                handler.removeCallbacks(GRACE_RESUME);
+                handler.postDelayed(GRACE_RESUME, delay);
+                tickScheduled = false;
+                scheduledExecAt = System.currentTimeMillis() + delay;
+                NotificationUtil.updateIdleText(scheduledExecAt);
+                long now = System.currentTimeMillis();
+                if (now - lastGraceDeferLogAt > 3_000L) {
+                    lastGraceDeferLogAt = now;
+                    Log.record("前台让路中（" + StartupGrace.reason() + "），本轮任务延后 "
+                            + (delay / 1000) + " 秒执行");
+                }
+            }
+            return;
+        }
         try {
             NotificationUtil.setRunning();
         } catch (Exception e) {
@@ -2702,9 +2787,6 @@ public class ApplicationHook {
      * 卡在 10 秒会让每一轮都白等 30 秒再探第二次。
      */
     private static final long CHECK_TIMEOUT_MS = 20_000;
-
-    /** 重载/切号时等待旧任务线程真正退出的超时 */
-    private static final long TASK_STOP_WAIT_MILLIS = 30_000L;
 
     /** 起跳的公共实现：线程起不来等异常不能逃到宿主主线程（执行槽已由 BaseTask 归还） */
     private static void startMainTask() {
@@ -2844,6 +2926,7 @@ public class ApplicationHook {
         ModelTask.stopAllTask();
         // 一并清掉待发 tick：否则重载后新周期第一轮会误判「已排期」而跳过续排，下一跳由上一周期的时刻决定
         mainHandler.removeCallbacks(MAIN_TICK);
+        mainHandler.removeCallbacks(GRACE_RESUME);
         mainHandler.removeCallbacks(MAIN_RETRY);
         mainHandler.removeCallbacks(WIFI_LOCK_RELEASE);
         tickScheduled = false;
@@ -3776,7 +3859,7 @@ public class ApplicationHook {
 
     /** 子进程里延迟安装抓包 Hook：启动时开关已打开也不要挤在冷启动路径上 */
     private static void scheduleChildCaptureInstall(final ClassLoader childLoader, final String childProcess) {
-        long delay = DevicePerf.deferredHookDelayMs(context);
+        long delay = StartupGrace.deferHookUntilAfterGrace(DevicePerf.deferredHookDelayMs(context));
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             try {
                 if (!miniDebugEnabled()) {
@@ -3894,7 +3977,8 @@ public class ApplicationHook {
                     ModelTask.stopAllTask();
                     // 同分组分支：先打提示，避免被森林的同步执行挡在后面
                     Log.record("开始执行全部任务");
-                    ModelTask.startAllTask(false);
+                    // 手动点「执行全部」不受周期节流限制
+                    ModelTask.startAllTask(false, true);
                 } else {
                     ModelTask.stopAllTask();
                     // 先打"开始"再启动：森林 isSync=true 会同步阻塞到跑完，放在后面会晚很久才出现
@@ -5269,6 +5353,9 @@ public class ApplicationHook {
      */
     private static boolean answerInBackgroundQuestion(XC_MethodHook.MethodHookParam param) {
         Boolean reallyInBackground = originalBoolean(param, "isInBackground");
+        if (reallyInBackground != null && !reallyInBackground) {
+            noteForegroundForStartupGrace();
+        }
         if (reallyInBackground != null && reallyInBackground && isRiskControlCaller()) {
             noteHonestAnswerForRiskControl();
             return true;
@@ -5282,11 +5369,35 @@ public class ApplicationHook {
      */
     private static boolean answerAtFrontDeskQuestion(XC_MethodHook.MethodHookParam param) {
         Boolean atFrontDesk = originalBoolean(param, "isAtFrontDesk");
+        if (atFrontDesk != null && atFrontDesk) {
+            noteForegroundForStartupGrace();
+        }
         if (atFrontDesk != null && !atFrontDesk && isRiskControlCaller()) {
             noteHonestAnswerForRiskControl();
             return false;
         }
         return true;
+    }
+
+    /**
+     * 观察到「划掉后台后立刻重开」时进入前台让路窗口：
+     * 协作式收束旧代任务，等待窗口结束后由 GRACE_RESUME 恢复派发。
+     * 只在窗口刚打开时触发一次，不影响前台热路径。
+     */
+    private static void noteForegroundForStartupGrace() {
+        if (!StartupGrace.onForegroundObserved()) {
+            return;
+        }
+        Log.record("检测到清后台后立即重开：前台让路 "
+                + (StartupGrace.RESUME_GRACE_MS / 1000) + " 秒，收束旧任务并延后本轮派发");
+        new Thread(() -> {
+            try {
+                ModelTask.stopAllTask();
+                ConcurrencyGate.reset();
+            } catch (Throwable t) {
+                Log.printStackTrace(TAG + "#前台重开收束旧任务失败", t);
+            }
+        }, "Sesame-ForegroundResume").start();
     }
 
     /**

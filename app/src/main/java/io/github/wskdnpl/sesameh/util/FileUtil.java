@@ -747,6 +747,16 @@ public class FileUtil {
         return write2File(json, getFile(getUserDataDirectoryFile(userId), "config_v2.json"));
     }
     
+    /** 任务周期执行与今日运行台账（按账号隔离，模块 App 与宿主注入进程共用） */
+    public static File getTaskCycleFile(String userId) {
+        return getFile(getUserDataDirectoryFile(userId), "task_cycle.json");
+    }
+
+    /** 定时子任务跨进程待办（按账号隔离，用于重启/切号/清后台后恢复定时执行） */
+    public static File getPendingChildTaskFile(String userId) {
+        return getFile(getUserDataDirectoryFile(userId), "pending_child_tasks.json");
+    }
+
     public static File getTokenConfigFile() {
         return new File(MAIN_DIRECTORY_FILE, "token_config.json");
     }

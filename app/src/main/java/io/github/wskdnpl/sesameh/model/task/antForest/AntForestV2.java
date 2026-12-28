@@ -36,6 +36,7 @@ import io.github.wskdnpl.sesameh.entity.CustomOption;
 import io.github.wskdnpl.sesameh.entity.FriendWatch;
 import io.github.wskdnpl.sesameh.entity.VitalityBenefit;
 import io.github.wskdnpl.sesameh.entity.AlipayForestHunt;
+import io.github.wskdnpl.sesameh.hook.StartupGrace;
 import io.github.wskdnpl.sesameh.hook.Toast;
 import io.github.wskdnpl.sesameh.model.base.TaskCommon;
 import io.github.wskdnpl.sesameh.model.base.TaskAlternative;
@@ -426,7 +427,8 @@ public class AntForestV2 extends ModelTask {
         }
         Integer configured = parallelThreads.getValue();
         int lines = configured == null ? 1 : configured;
-        return Math.max(1, Math.min(20, lines));
+        // 冷启动 / 清后台重开的前台让路窗口内，森林并发收取与前台渲染争资源，先回落串行
+        return StartupGrace.effectiveForestParallelLines(Math.max(1, Math.min(20, lines)));
     }
 
     /**

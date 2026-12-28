@@ -621,6 +621,20 @@ public class Log {
     }
 
     /**
+     * 任务汇总记录：周期执行情况、今日运行 / 未运行 / 失败任务清单，
+     * 单独落到「汇总」分类文件，不与过程日志混在一起。
+     */
+    public static void summary(String s) {
+        if (!Boolean.TRUE.equals(io.github.wskdnpl.sesameh.data.AppConfig.INSTANCE.getEnableSummaryLog())) {
+            return;
+        }
+        Logger logger = categoryLogger("summary", "SUMMARY");
+        if (logger != null) {
+            logger.i(withUser(s));
+        }
+    }
+
+    /**
      * 信息记录里的数值展示：null（接口失败/字段缺失）显示空格，读到真实值（含 0）正常显示。
      */
     public static String n(Integer value) {

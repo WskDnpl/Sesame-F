@@ -2173,7 +2173,8 @@ public final class AccountSwitchController {
         if (groupCodes == null || groupCodes.isEmpty()) {
             ModelTask.stopAllTask();
             Log.record("自动切号🔄️ 开始执行全部任务");
-            ModelTask.startAllTask(false);
+            // 切到新账号视为新的完整批次，不受旧账号周期节流限制
+            ModelTask.startAllTask(false, true);
             return 1;
         }
         for (String groupCode : groupCodes) {
@@ -2183,7 +2184,7 @@ public final class AccountSwitchController {
             ModelTask.stopAllTask();
             if (ModelGroup.BASE == ModelGroup.getByCode(groupCode)) {
                 Log.record("自动切号🔄️ 开始执行全部任务");
-                ModelTask.startAllTask(false);
+                ModelTask.startAllTask(false, true);
                 count++;
                 continue;
             }

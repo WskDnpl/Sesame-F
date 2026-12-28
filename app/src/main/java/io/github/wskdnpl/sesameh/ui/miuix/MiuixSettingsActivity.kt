@@ -57,6 +57,7 @@ import io.github.wskdnpl.sesameh.data.ViewAppInfo
 import io.github.wskdnpl.sesameh.data.Model
 import io.github.wskdnpl.sesameh.data.ModelField
 import io.github.wskdnpl.sesameh.data.ModelGroup
+import io.github.wskdnpl.sesameh.data.task.TaskCycleTracker
 import io.github.wskdnpl.sesameh.data.modelFieldExt.ChoiceModelField
 import io.github.wskdnpl.sesameh.data.modelFieldExt.EmptyModelField
 import io.github.wskdnpl.sesameh.data.modelFieldExt.IntegerModelField
@@ -1186,6 +1187,14 @@ private fun FieldItemBody(
         }
 
         field.type in listOf("SELECT", "SELECT_ONE", "SELECT_AND_COUNT", "SELECT_AND_COUNT_ONE") -> {} // 由 GroupFieldsPage 处理
+        field.code == "taskCycleLastRun" -> {
+            ArrowPreference(
+                title = field.name ?: "上次运行",
+                summary = TaskCycleTracker.lastRunText(null),
+                onClick = {}
+            )
+        }
+
         field.type == "EMPTY" -> {
             val emf = field as? EmptyModelField
             val context = LocalContext.current

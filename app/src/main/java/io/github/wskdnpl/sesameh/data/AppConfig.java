@@ -75,6 +75,8 @@ public class AppConfig {
     private Boolean enableOtherLog = true;
     /** 信息记录：模块概况、统计摘要等信息单独成页，默认开启。 */
     private Boolean enableInfoLog = true;
+    /** 任务汇总：周期执行与今日运行/未运行/失败统计单独成页，默认开启。 */
+    private Boolean enableSummaryLog = true;
     /**
      * 抓包记录。
      * <p>同时充当 /debugHandler（PC 调用任意 RPC）的门禁：两者都是调试专用、默认关闭，
@@ -308,6 +310,9 @@ public class AppConfig {
 
     public Boolean getEnableInfoLog() { return enableInfoLog; }
     public void setEnableInfoLog(Boolean value) { enableInfoLog = value; }
+
+    public Boolean getEnableSummaryLog() { return enableSummaryLog; }
+    public void setEnableSummaryLog(Boolean value) { enableSummaryLog = value; }
 
     public Boolean getEnableDebugLog() { return enableDebugLog; }
     public void setEnableDebugLog(Boolean value) { enableDebugLog = value; }

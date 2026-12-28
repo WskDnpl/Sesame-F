@@ -17,7 +17,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import lombok.Getter;
 import io.github.wskdnpl.sesameh.data.RuntimeInfo;
+import io.github.wskdnpl.sesameh.data.task.ConcurrencyGate;
+import io.github.wskdnpl.sesameh.data.task.ModelTask;
 import io.github.wskdnpl.sesameh.hook.ApplicationHook;
+import io.github.wskdnpl.sesameh.hook.StartupGrace;
 import io.github.wskdnpl.sesameh.util.compat.XC_MethodHook;
 import io.github.wskdnpl.sesameh.util.idMap.UserIdMap;
 
@@ -517,6 +520,19 @@ public class NotificationUtil {
                     // 从最近任务滑掉支付宝时不执行宿主原实现（里面通常会 stopSelf），
                     // 让常驻前台服务继续跑，后台任务不至于被一次误滑清掉。
                     param.setResult(null);
+                    // 但紧接着再点开支付宝时，旧任务链若仍在跑会与前台渲染争抢 CPU/内存，
+                    // 出现「立刻重开很卡、偶发闪退，十来秒后恢复」。标记清后台并协作式收束旧代任务，
+                    // 服务与常驻通知照旧保活；新一轮任务在 StartupGrace 让路窗口结束后恢复。
+                    StartupGrace.onTaskRemoved();
+                    new Thread(() -> {
+                        try {
+                            ModelTask.stopAllTask();
+                            ConcurrencyGate.reset();
+                            Log.i("NotificationUtil", "宿主服务 onTaskRemoved：已收束旧任务，等待前台恢复后继续");
+                        } catch (Throwable t) {
+                            Log.printStackTrace("NotificationUtil#onTaskRemoved 收束旧任务", t);
+                        }
+                    }, "Sesame-TaskRemoved").start();
                 }
             });
             Log.i("NotificationUtil", "宿主服务 onTaskRemoved 已接管（滑掉任务列表不退出）");
