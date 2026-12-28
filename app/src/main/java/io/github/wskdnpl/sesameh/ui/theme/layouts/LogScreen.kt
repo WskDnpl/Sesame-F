@@ -930,11 +930,10 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                         .padding(end = 6.dp, bottom = listBottomPad + 22.dp)
                         .clickable {
                             scope.launch {
-                                // 反向列表里「向上」= 正向滚动到列表末端。用 scrollBy 滚到边界，
-                                // 比 scrollToItem(lastIndex) 可靠：最后一项高度不定/超过一屏时
-                                // scrollToItem 可能锚不到真正的顶部。
-                                if (atBottom) listState.scrollBy(-10_000_000f)
-                                else listState.scrollBy(10_000_000f)
+                                // reverseLayout 下正向滚动（delta > 0）会走向更大的索引，
+                                // 视觉上就是向上到最早一条；负向滚动回到索引 0（最底部）。
+                                if (atBottom) listState.scrollBy(10_000_000f)
+                                else listState.scrollBy(-10_000_000f)
                             }
                         }
                         .padding(12.dp)
