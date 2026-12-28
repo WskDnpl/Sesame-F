@@ -668,19 +668,21 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         // 首次读取:整份日志与轮次锚点都在 IO 线程解析,读完才置 loaded,
         // 中间的空列表显示「加载中」而不是「(空)」
         var lastParts: List<List<LogEntry>> = emptyList()
-        // 先只读本页日志（增量、很轻），立刻放行首屏；
-        // 轮次要扫运行日志全文，放到首屏之后再算，否则切到日志页要干等「加载中」。
-        val firstParts = withContext(Dispatchers.IO) {
+        // 轮次锚点与首屏日志一起读完再放行：若先按空锚点把全部日志显示成「单轮」，
+        // 锚点到位后再重排成多轮，LazyColumn 会按 key 把滚动位置锚在旧的「第 1 轮」上
+        // （此时它已挪到列表末尾），表现就是打开按轮日志停在第一轮底部而不是真正的最新底部。
+        // 与主题版日志页保持同一首屏口径。
+        val (firstParts, firstAnchors) = withContext(Dispatchers.IO) {
             syncHostLogs()
-            currentTab.types.map { readers.getValue(it).poll(it.forAccount(account)) }
+            currentTab.types.map { readers.getValue(it).poll(it.forAccount(account)) } to readRuntimeAnchors(account)
         }
         lastParts = firstParts
         entries = mergeLogParts(firstParts)
+        runtimeAnchors = firstAnchors
         loaded = true
         // 首屏直接停在最新一条：reverseLayout 下索引 0 在底部。数据没到位时前面的 scrollToItem 是空操作，
         // 不补这一下会停在最旧的一条，用户得手动往上滑才能看到最新日志。
         listState.scrollToItem(0)
-        runtimeAnchors = withContext(Dispatchers.IO) { readRuntimeAnchors(account) }
         while (true) {
             delay(LOG_REFRESH_INTERVAL_MS)
             if (!screenActive) {
