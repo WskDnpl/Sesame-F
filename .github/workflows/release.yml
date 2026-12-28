@@ -68,25 +68,53 @@ jobs:
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Restore external release keystore
+      # 签名来源：优先 repository secrets（KEYSTORE_B64 / KEY_ALIAS / KEYSTORE_PASSWORD / KEY_PASSWORD），
+      # 未配置完整四项时回退到仓库内 sign/debug-signing.properties 与 sign/debug.keystore，
+      # 保证仓库打包开箱可用，且签名与本地测试包一致。
+      - name: Resolve release signing material
+        id: signing
         env:
           ANDROID_SIGNING_KEY: ${{ secrets.KEYSTORE_B64 }}
+          SECRET_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ -z "$ANDROID_SIGNING_KEY" ]]; then
-            echo "Missing secret KEYSTORE_B64 (base64-encoded JKS)" >&2
-            exit 2
+          STORE="$RUNNER_TEMP/sesame-h-release.jks"
+          if [[ -n "$ANDROID_SIGNING_KEY" && -n "$SECRET_ALIAS" && -n "$SECRET_STORE_PASSWORD" && -n "$SECRET_KEY_PASSWORD" ]]; then
+            printf '%s' "$ANDROID_SIGNING_KEY" | base64 -d > "$STORE"
+            ALIAS="$SECRET_ALIAS"
+            STORE_PASS="$SECRET_STORE_PASSWORD"
+            KEY_PASS="$SECRET_KEY_PASSWORD"
+            echo "Signing with external keystore from repository secrets"
+          else
+            echo "::warning::未配置完整 Actions 签名 Secrets，回退使用仓库内 sign/debug.keystore 签名"
+            cp sign/debug.keystore "$STORE"
+            while IFS='=' read -r k v; do
+              [[ -z "$k" || "$k" == \#* ]] && continue
+              case "$k" in
+                keyAlias) ALIAS="$v" ;;
+                storePassword) STORE_PASS="$v" ;;
+                keyPassword) KEY_PASS="$v" ;;
+              esac
+            done < sign/debug-signing.properties
           fi
-          printf '%s' "$ANDROID_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/sesame-h-release.jks"
+          for v in "$STORE_PASS" "$KEY_PASS"; do echo "::add-mask::$v"; done
+          {
+            printf 'store_file=%s\n' "$STORE"
+            printf 'alias=%s\n' "$ALIAS"
+            printf 'store_password=%s\n' "$STORE_PASS"
+            printf 'key_password=%s\n' "$KEY_PASS"
+          } >> "$GITHUB_OUTPUT"
 
-      # 运行时生成 local.properties：含 sdk.dir 与 4 个签名参数（值来自 repository secrets）。
+      # 运行时生成 local.properties：含 sdk.dir 与 4 个签名参数。
       # 文件权限 600，被 .gitignore 忽略，不纳入版本控制，也不会出现在提交记录中。
       - name: Generate local.properties (runtime only, not committed)
         env:
-          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-h-release.jks
-          SESAME_RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          SESAME_RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          SESAME_RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SESAME_RELEASE_STORE_FILE: ${{ steps.signing.outputs.store_file }}
+          SESAME_RELEASE_KEY_ALIAS: ${{ steps.signing.outputs.alias }}
+          SESAME_RELEASE_STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          SESAME_RELEASE_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
         run: |
           set -euo pipefail
           umask 077
@@ -100,10 +128,10 @@ jobs:
 
       - name: Build and sign Release
         env:
-          SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-h-release.jks
-          SESAME_RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          SESAME_RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          SESAME_RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SESAME_RELEASE_STORE_FILE: ${{ steps.signing.outputs.store_file }}
+          SESAME_RELEASE_KEY_ALIAS: ${{ steps.signing.outputs.alias }}
+          SESAME_RELEASE_STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          SESAME_RELEASE_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
           VERSION_NAME: ${{ steps.version.outputs.value }}
         run: |
           set -euo pipefail
