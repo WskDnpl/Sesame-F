@@ -6,6 +6,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import java.io.RandomAccessFile
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -343,12 +347,14 @@ private fun readRuntimeAnchors(account: String?): RuntimeAnchors {
     val runStarts = mutableListOf<String>()
     val initStarts = mutableListOf<String>()
     try {
-        for (file in recentLogFiles(files, tailReadBytes())) {
+        for (file in recentLogFiles(todayCandidateFiles(files), tailReadBytes())) {
+            val filter = TodayLogFilter().apply { beginFile(file.name) }
             file.forEachLine(Charsets.UTF_8) { line ->
                 val m = TIME_REGEX.find(line) ?: return@forEachLine
                 val tag = m.groupValues[2].takeIf { it.isNotEmpty() }
                 val body = m.groupValues[3]
                 val time = m.groupValues[1].takeIf { it.isNotEmpty() } ?: return@forEachLine
+                if (!filter.keep(time)) return@forEachLine
                 if (tag == "RUNTIME") {
                     when {
                         RUN_START_REGEX.containsMatchIn(body) -> runStarts.add(time)
@@ -1213,8 +1219,11 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                         .padding(end = 6.dp, bottom = listBottomPad + 22.dp)
                         .clickable {
                             scope.launch {
-                                val target = if (atBottom) displayList.lastIndex else 0
-                                listState.scrollToItem(target)
+                                // 反向列表里「向上」= 正向滚动到列表末端。用 scrollBy 滚到边界，
+                                // 比 scrollToItem(lastIndex) 可靠：最后一项高度不定/超过一屏时
+                                // scrollToItem 可能锚不到真正的顶部。
+                                if (atBottom) listState.scrollBy(-10_000_000f)
+                                else listState.scrollBy(10_000_000f)
                             }
                         }
                         .padding(12.dp)
@@ -2169,6 +2178,91 @@ private const val LOG_REFRESH_INTERVAL_MS = 1000L
 // forest/farm/goldenbeans/other: 19:37:33.150 森林签到...
 private val TIME_REGEX = Regex("^(\\d{2}:\\d{2}:\\d{2}\\.\\d{3})\\s+(?:(\\w+):\\s*)?(.*)$")
 
+// 日志分段文件名：分段 yyyyMMdd-HHmmss.SSS、旧版单日 yyyy-MM-dd
+private val LOG_SEGMENT_NAME_REGEX = Regex("(\\d{8})-(\\d{6})\\.\\d{3}\\.log$")
+private val LOG_LEGACY_NAME_REGEX = Regex("(\\d{4}-\\d{2}-\\d{2})\\.log$")
+private val LOG_SEGMENT_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.US)
+private val LOG_LEGACY_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
+
+/** 从日志文件名解析分段起始日期与起始时刻(当天毫秒,旧版单日文件返回 -1)。 */
+private fun logFileStart(fileName: String): Pair<LocalDate, Int>? {
+    LOG_SEGMENT_NAME_REGEX.find(fileName)?.let { m ->
+        return try {
+            val date = LocalDate.parse(m.groupValues[1], LOG_SEGMENT_DATE_FORMAT)
+            val t = m.groupValues[2]
+            val ms = ((t.substring(0, 2).toInt() * 60 + t.substring(2, 4).toInt()) * 60 +
+                    t.substring(4, 6).toInt()) * 1000
+            date to ms
+        } catch (_: Throwable) {
+            null
+        }
+    }
+    LOG_LEGACY_NAME_REGEX.find(fileName)?.let { m ->
+        return try {
+            LocalDate.parse(m.groupValues[1], LOG_LEGACY_DATE_FORMAT) to -1
+        } catch (_: Throwable) {
+            null
+        }
+    }
+    return null
+}
+
+private fun parseHmsMillis(time: String): Int = try {
+    ((time.substring(0, 2).toInt() * 60 + time.substring(3, 5).toInt()) * 60 +
+            time.substring(6, 8).toInt()) * 1000 + time.substring(9, 12).toInt()
+} catch (_: Throwable) {
+    0
+}
+
+/** 只需要显示当天日志：分段文件最多存活 24h 且可能跨午夜，所以保留今天和昨天的候选文件。 */
+private fun todayCandidateFiles(files: List<File>): List<File> {
+    val minDate = LocalDate.now().minusDays(1)
+    return files.filter { file ->
+        val start = logFileStart(file.name)
+        start == null || !start.first.isBefore(minDate)
+    }
+}
+
+/**
+ * 日志行只有 HH:mm:ss.SSS 不含日期；按分段文件名里的起始日期推算，
+ * 结合行内时刻单调递增、跨午夜回绕（时分秒倒退超过 12 小时）判断每行属于哪一天。
+ * <p>旧式无法解析日期的文件名不做过滤，保持兼容。
+ */
+private class TodayLogFilter {
+    private var date: LocalDate? = null
+    private var lastMs = -1
+    private var hadTime = false
+    private var known = false
+
+    fun beginFile(fileName: String) {
+        val start = logFileStart(fileName)
+        known = start != null
+        date = start?.first
+        lastMs = start?.second ?: -1
+        hadTime = false
+    }
+
+    fun hasKnownDate(): Boolean = known
+
+    /** 该时间戳的行是否属于今天。 */
+    fun keep(time: String): Boolean {
+        if (!known) return true
+        val current = date ?: return true
+        val ms = parseHmsMillis(time)
+        var d = current
+        if (!hadTime) {
+            // 只读分段尾部时，首行时刻可能已经跨过午夜（比分段起始时刻早很多）
+            if (lastMs >= 0 && ms + 60_000 < lastMs) d = current.plusDays(1)
+        } else if (lastMs >= 0 && lastMs - ms > 12 * 3600 * 1000) {
+            d = current.plusDays(1)
+        }
+        date = d
+        hadTime = true
+        lastMs = ms
+        return d == LocalDate.now()
+    }
+}
+
 /**
  * 日志增量读取器：记住已解析到的文件偏移,只解析新增的字节。
  *
@@ -2193,12 +2287,16 @@ private class LogTailReader(private val compact: Boolean = false) {
     private var lastBody = ""
     private var lastBodySecond = ""
 
+    /** 只保留当天日志：按文件起始日期 + 行时刻推断每行归属哪一天 */
+    private val todayFilter = TodayLogFilter()
+    private var keepContinuation = false
+
     /** 读取新增内容并返回条目快照;无新增时返回上一次的同一个实例 */
     fun poll(targets: List<File>): List<LogEntry> {
         // 分段文件可能正好被清空、轮转或删除：读失败不能把异常抛进 LaunchedEffect，
         // 否则切换分类时偶发一次 FileNotFound 就会整页闪退。
         return try {
-            pollOnce(targets.filter { it.exists() })
+            pollOnce(todayCandidateFiles(targets.filter { it.exists() }))
         } catch (t: Throwable) {
             snapshot
         }
@@ -2233,7 +2331,7 @@ private class LogTailReader(private val compact: Boolean = false) {
 
     /** 强制整份重读(如日志被清空后) */
     fun reload(targets: List<File>): List<LogEntry> {
-        val existing = targets.filter { it.exists() }
+        val existing = todayCandidateFiles(targets.filter { it.exists() })
         reset()
         currentFiles = existing
         loadTail(existing)
@@ -2247,6 +2345,7 @@ private class LogTailReader(private val compact: Boolean = false) {
         lineNumber = 0
         lastBody = ""
         lastBodySecond = ""
+        keepContinuation = false
     }
 
     private fun publish(): List<LogEntry> {
@@ -2275,6 +2374,8 @@ private class LogTailReader(private val compact: Boolean = false) {
         }
         val ordered = picked.asReversed()
         for ((index, file) in ordered.withIndex()) {
+            todayFilter.beginFile(file.name)
+            keepContinuation = false
             val text = try {
                 if (index == 0 && file.length() > budget) {
                     // 单个分段异常大（旧版单日文件）：只读尾部并丢掉可能不完整的第一行
@@ -2338,16 +2439,23 @@ private class LogTailReader(private val compact: Boolean = false) {
             val line = lines[i].removeSuffix("\r")
             val match = TIME_REGEX.find(line)
             if (match != null) {
-                lineNumber++
                 val time = match.groupValues[1]
+                // 只显示当天日志：更早日期（如昨天）的整行跳过，其续行也不再并入上一条
+                if (!todayFilter.keep(time)) {
+                    keepContinuation = false
+                    continue
+                }
+                lineNumber++
                 // 展示层精简：去掉报文、路径、长英文；抓包页额外把方法名压成「接口 xxx」
                 val body = simplifyLogBody(match.groupValues[3], compact)
                 if (body.isEmpty()) {
+                    keepContinuation = false
                     continue
                 }
                 // 同一条日志常被两个 Hook 在同一秒各写一遍，重复的直接跳过
                 val second = time.take(8)
                 if (body == lastBody && second == lastBodySecond) {
+                    keepContinuation = false
                     continue
                 }
                 lastBody = body
@@ -2360,19 +2468,29 @@ private class LogTailReader(private val compact: Boolean = false) {
                         body = body
                     )
                 )
-            } else if (entries.isNotEmpty()) {
+                keepContinuation = true
+            } else if (keepContinuation && entries.isNotEmpty()) {
                 // 续行（报文/堆栈）同样只保留精简结果，避免 n² 拼接与内存膨胀
                 val last = entries.removeLast()
                 val merged = if (last.body.length >= SIMPLIFIED_BODY_MAX) last.body
                 else simplifyLogBody(last.body + "\n" + line, compact).ifEmpty { last.body }
                 entries.addLast(last.copy(body = merged))
-            } else {
-                lineNumber++
-                val body = simplifyLogBody(line, compact)
-                if (body.isEmpty()) {
-                    continue
+            } else if (!todayFilter.hasKnownDate()) {
+                // 无法解析日期信息的旧式文件保持原逻辑：孤儿续行单独成条
+                if (entries.isNotEmpty()) {
+                    val last = entries.removeLast()
+                    val merged = if (last.body.length >= SIMPLIFIED_BODY_MAX) last.body
+                    else simplifyLogBody(last.body + "\n" + line, compact).ifEmpty { last.body }
+                    entries.addLast(last.copy(body = merged))
+                } else {
+                    lineNumber++
+                    val body = simplifyLogBody(line, compact)
+                    if (body.isEmpty()) {
+                        continue
+                    }
+                    entries.addLast(LogEntry(lineNumber, null, null, body))
+                    keepContinuation = true
                 }
-                entries.addLast(LogEntry(lineNumber, null, null, body))
             }
             // 超出上限时丢弃最早的条目,保证内存占用可控
             while (entries.size > maxLogEntries) {
