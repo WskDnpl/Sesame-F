@@ -51,13 +51,16 @@ internal fun SesameLiquidDock(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     edgeHighlightAlpha: Float = 1f,
-    capsuleChromaticAberration: Boolean = true
+    capsuleChromaticAberration: Boolean = true,
+    /** 经典主题等关闭液态玻璃的场景下，仍为悬浮底栏单独启用背景磨砂（不加折射） */
+    navBlurWhenGlassOff: Boolean = false
 ) {
     val dark = CrystalTheme.colorScheme.surface.luminance() < .35f
     val level = packLevel
     val selectedState = rememberUpdatedState(selectedIndex)
     val select = rememberUpdatedState(onSelect)
-    val glass = level != GlassLevel.OFF && android.os.Build.VERSION.SDK_INT >= 31
+    val glass = (level != GlassLevel.OFF || navBlurWhenGlassOff) &&
+        android.os.Build.VERSION.SDK_INT >= 31
     val strength = if (level == GlassLevel.ENHANCED && LiquidGlass.supported)
         packRefraction.dp / 24f else 0f
     LiquidBottomTabs(

@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import io.github.wskdnpl.sesameh.ui.theme.DynamicColorPrefs
 import io.github.wskdnpl.sesameh.ui.theme.ThemeBackgroundImage
 import io.github.wskdnpl.sesameh.ui.theme.LocalHostThemeStyle
 import androidx.compose.ui.graphics.Brush
@@ -39,9 +40,7 @@ import io.github.wskdnpl.sesameh.ui.settings.UiModePolicy
 import io.github.wskdnpl.sesameh.util.LanguageUtil
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
 
 open class MiuixBaseActivity : AppCompatActivity() {
 
@@ -53,6 +52,8 @@ open class MiuixBaseActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ViewAppInfo.init(applicationContext)
         ThemePrefs.ensureLoaded(applicationContext)
+        LiquidGlass.ensureLoaded(this)
+        DynamicColorPrefs.ensureLoaded(applicationContext)
         setupSystemBars()
     }
 
@@ -74,24 +75,23 @@ open class MiuixBaseActivity : AppCompatActivity() {
      */
     protected fun setAppContent(content: @Composable () -> Unit) {
         setContent {
-            // 外观偏好：Monet 动态取色（Android 12+，跟随系统壁纸）
-            LaunchedEffect(Unit) { LiquidGlass.ensureLoaded(this@MiuixBaseActivity) }
+            // 动态配色偏好：主题模式 / 强调色 / 色彩风格 / 色彩标准统一由 DynamicColorPrefs 提供
+            LaunchedEffect(Unit) {
+                LiquidGlass.ensureLoaded(this@MiuixBaseActivity)
+                DynamicColorPrefs.ensureLoaded(this@MiuixBaseActivity)
+            }
             val fontScale = ThemePrefs.fontScale
             // 主题管理页固定经典样式，避免主题包异常时管理入口本身被影响
             val classicOnly = this@MiuixBaseActivity is MiuixThemeActivity
             val classicTextStyle = if (classicOnly) "classic" else ThemePrefs.classicTextStyle
-            val monet = LiquidGlass.monetEnabled && LiquidGlass.monetSupported
-            val followSystem = preferUiFollowSystem()
-            val colorSchemeMode = when {
-                followSystem ->
-                    if (monet) ColorSchemeMode.MonetSystem else ColorSchemeMode.System
-                preferUiDarkMode() ->
-                    if (monet) ColorSchemeMode.MonetDark else ColorSchemeMode.Dark
-                else ->
-                    if (monet) ColorSchemeMode.MonetLight else ColorSchemeMode.Light
-            }
-            val controller = remember(colorSchemeMode) {
-                ThemeController(colorSchemeMode = colorSchemeMode)
+            val colorSchemeMode = DynamicColorPrefs.effectiveMode(this@MiuixBaseActivity).colorSchemeMode()
+            val controller = remember(
+                colorSchemeMode,
+                DynamicColorPrefs.keyColor,
+                DynamicColorPrefs.paletteStyle,
+                DynamicColorPrefs.colorSpec
+            ) {
+                DynamicColorPrefs.controller(this@MiuixBaseActivity)
             }
             MiuixTheme(controller) {
                 val darkTheme = isDarkTheme()
@@ -279,12 +279,7 @@ open class MiuixBaseActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
     }
 
-    private fun isDarkTheme(): Boolean = isAppInDarkMode(this)
-
-    // 独立界面进程可能无法写入宿主共享目录里的 appConfig.json：只有写失败才退化到 UI 私有副本
-    private fun preferUiFollowSystem(): Boolean = readUiFollowSystem(this)
-
-    private fun preferUiDarkMode(): Boolean = readUiDarkMode(this)
+    private fun isDarkTheme(): Boolean = DynamicColorPrefs.isDark(this)
 
     private fun isThreeButtonNavigation(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.wskdnpl.sesameh.ui.theme.DynamicColorPrefs
 import io.github.wskdnpl.sesameh.ui.theme.LocalHostThemeStyle
 import io.github.wskdnpl.sesameh.ui.theme.BINDING_GLASS_LEVEL
 import io.github.wskdnpl.sesameh.ui.theme.BINDING_GLASS_REFRACTION
@@ -118,7 +119,11 @@ class MiuixThemeActivity : MiuixBaseActivity() {
 fun ThemeScreen(activity: MiuixThemeActivity) {
     val context = activity
     val scope = rememberCoroutineScope()
-    LaunchedEffect(context) { ThemePrefs.ensureLoaded(context) }
+    LaunchedEffect(context) {
+        ThemePrefs.ensureLoaded(context)
+        LiquidGlass.ensureLoaded(context)
+        DynamicColorPrefs.ensureLoaded(context)
+    }
 
     val activeId = ThemePrefs.themeId
     val installedThemes = ThemePrefs.installedThemes
@@ -281,6 +286,8 @@ fun ThemeScreen(activity: MiuixThemeActivity) {
                 .padding(horizontal = 16.dp)
                 .padding(top = 8.dp, bottom = 28.dp)
         ) {
+            DynamicColorSection()
+            Spacer(Modifier.height(16.dp))
             SmallTitle(text = "内置主题")
             BuiltInThemes.forEachIndexed { index, theme ->
                 if (index > 0) Spacer(Modifier.height(10.dp))
@@ -965,7 +972,7 @@ private fun ThemeSettingsScreen(
 
 /** 统一的弹窗卡片容器（与设置页其它弹窗风格一致） */
 @Composable
-private fun DialogBox(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun DialogBox(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         val dialogShape = RoundedCornerShape(16.dp)
         val dialogBg = LocalHostThemeStyle.current?.palette?.surface ?: MiuixTheme.colorScheme.surface

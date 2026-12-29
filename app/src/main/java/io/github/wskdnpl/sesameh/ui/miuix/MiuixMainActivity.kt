@@ -734,8 +734,11 @@ fun MainScreen(activity: MiuixMainActivity) {
     val cardBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
     // 卡片采样层与是否悬浮底栏无关；否则关闭底栏后卡片只剩纯色采样，看起来就是白卡。
     val useGlassBackdrop = LiquidGlass.effectiveLevel != GlassLevel.OFF && LiquidGlass.realGlassSupported
+    // 经典主题卡片保持纯色，但开启悬浮底栏时单独给底栏录背景做磨砂模糊（不加折射）。
+    val classicDockBlur = ThemePrefs.activeTheme.isClassic && floatingNav && LiquidGlass.backdropSampling
     // 第三方底栏在 Android 12 也能用系统模糊，按第三方逻辑单独判断是否录制内容。
-    val dockGlassActive = LiquidGlass.effectiveLevel != GlassLevel.OFF && LiquidGlass.backdropSampling
+    val dockGlassActive = (LiquidGlass.effectiveLevel != GlassLevel.OFF || classicDockBlur) &&
+        LiquidGlass.backdropSampling
 
     Scaffold(
         bottomBar = {
@@ -955,6 +958,8 @@ fun MainScreen(activity: MiuixMainActivity) {
                             onSelect = { tab -> selectTab(tab) },
                             // 只关闭内置页选中胶囊的色散，消除上下缘黄蓝亮线；第三方主题保持原效果。
                             capsuleChromaticAberration = false,
+                            // 经典主题（glassLevel=off）的悬浮底栏仍要磨砂模糊，但不启用折射与卡片玻璃。
+                            navBlurWhenGlassOff = classicDockBlur,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(horizontal = dockSize.margin)
