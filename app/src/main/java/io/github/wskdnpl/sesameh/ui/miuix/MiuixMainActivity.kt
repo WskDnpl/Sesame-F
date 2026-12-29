@@ -66,8 +66,14 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import io.github.wskdnpl.sesameh.ui.theme.layouts.TAB_SLIDE_FRACTION
+import io.github.wskdnpl.sesameh.ui.theme.layouts.tabSlideTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -678,6 +684,19 @@ class MiuixMainActivity : MiuixBaseActivity() {
 fun MainScreen(activity: MiuixMainActivity) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    // 记录最近一次切页方向：+1 往右（首页→日志→配置→设置），-1 往左；供日志常驻层的横移方向使用
+    var tabDirection by remember { mutableIntStateOf(0) }
+    val selectTab: (Int) -> Unit = { tab ->
+        if (tab != selectedTab) {
+            tabDirection = if (tab > selectedTab) 1 else -1
+            selectedTab = tab
+        }
+        if (tab == 0) activity.refreshStatistics()
+    }
+    // 返回键：不在首页时先回首页，首页再按一次才交给系统退出应用
+    BackHandler(enabled = selectedTab != 0) {
+        selectTab(0)
+    }
     // 与切号顺序页一致：拖动账号时锁住外层滚动，避免滚动容器抢走纵向手势
     var configDragging by remember { mutableStateOf(false) }
 
@@ -686,8 +705,8 @@ fun MainScreen(activity: MiuixMainActivity) {
     val homeOnlyOverride = ThemePrefs.replaceHomeOnly
     val layout = io.github.wskdnpl.sesameh.ui.theme.layouts.resolveNativeLayout(activeTheme)
     if (layout != null && (!homeOnlyOverride || selectedTab == 0)) {
-        io.github.wskdnpl.sesameh.ui.theme.layouts.NativeThemeScreen(activity, layout, selectedTab) {
-            selectedTab = it
+        io.github.wskdnpl.sesameh.ui.theme.layouts.NativeThemeScreen(activity, layout, selectedTab) { tab ->
+            selectTab(tab)
         }
         return
     }
@@ -732,10 +751,7 @@ fun MainScreen(activity: MiuixMainActivity) {
                     icons.forEachIndexed { index, (icon, label) ->
                         NavigationBarItem(
                             selected = selectedTab == index,
-                            onClick = {
-                                selectedTab = index
-                                if (index == 0) activity.refreshStatistics()
-                            },
+                            onClick = { selectTab(index) },
                             icon = icon,
                             label = label
                         )
@@ -753,17 +769,33 @@ fun MainScreen(activity: MiuixMainActivity) {
         if (customPage != null && declarativeTheme != null) {
             // 声明式 UI 主题页面：由主题包 JSON 描述的组件树渲染，与上游 Miuix 页面/配色解耦
             Box(Modifier.fillMaxSize()) {
-                ThemeSectionFontScale(tabPageId) {
-                    ThemeDeclarativePageHost(
-                        activity = activity,
-                        theme = declarativeTheme,
-                        page = customPage,
-                        onOpenTab = { tab ->
-                            selectedTab = tab
-                            if (tab == 0) activity.refreshStatistics()
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = { tabSlideTransition(initialState, targetState) },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "declarativeTab"
+                ) { tab ->
+                    val pageId = when (tab) {
+                        0 -> "home"
+                        1 -> "logs"
+                        2 -> "config"
+                        3 -> "settings"
+                        else -> ""
+                    }
+                    val page = declarativeTheme.pages[pageId]
+                    if (page != null) {
+                        ThemeSectionFontScale(pageId) {
+                            ThemeDeclarativePageHost(
+                                activity = activity,
+                                theme = declarativeTheme,
+                                page = page,
+                                onOpenTab = selectTab,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize())
+                    }
                 }
                 if (declarativeTheme != null && (tabPageId == "settings" || hideBottomNav)) {
                     ThemeManagerEscapeChip(
@@ -785,10 +817,7 @@ fun MainScreen(activity: MiuixMainActivity) {
                             GlassNavItem(Icons.Filled.Settings, "设置")
                         ),
                         selectedIndex = selectedTab,
-                        onSelect = { tab ->
-                            selectedTab = tab
-                            if (tab == 0) activity.refreshStatistics()
-                        },
+                        onSelect = { tab -> selectTab(tab) },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 16.dp)
@@ -834,42 +863,76 @@ fun MainScreen(activity: MiuixMainActivity) {
                     }
                     // 日志页进过一次就常驻：切回来直接是上次的列表，不会再出现「加载中」空窗；
                     // 隐藏时靠 active=false 停掉每秒的增量读取，不占后台开销。
+                    // 常驻层单独做横移+淡入淡出，避免切到日志页时整个列表被销毁重建。
                     var logEverOpened by remember { mutableStateOf(selectedTab == 1) }
                     LaunchedEffect(selectedTab) { if (selectedTab == 1) logEverOpened = true }
+                    val homeScroll = rememberScrollState()
+                    val configScroll = rememberScrollState()
+                    val settingsScroll = rememberScrollState()
+                    val logVisible = selectedTab == 1
+                    val logProgress by animateFloatAsState(
+                        targetValue = if (logVisible) 1f else 0f,
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        label = "logTabSlide"
+                    )
+                    // 进入日志页时从切换方向一侧滑入；离开时向相反方向滑出
+                    val logSlideSign = if (logVisible) tabDirection else -tabDirection
                     if (logEverOpened) {
                         Box(
                             Modifier
                                 .fillMaxSize()
                                 .statusBarsPadding()
-                                .graphicsLayer { alpha = if (selectedTab == 1) 1f else 0f }
+                                .zIndex(if (logVisible) 1f else 0f)
+                                .graphicsLayer {
+                                    alpha = logProgress
+                                    translationX = logSlideSign * (1f - logProgress) *
+                                        size.width * TAB_SLIDE_FRACTION
+                                }
                         ) {
                             // 日志 tab 全屏嵌入日志查看页（横向分类条 + 日志列表），
                             // 自管理滚动，不套外层 verticalScroll；embedded 模式不再重复预留状态栏
                             ThemeSectionFontScale("logs") {
                                 LogScreen(
-                                    activity, LogTab.defaultLogType(), embedded = true, active = selectedTab == 1,
+                                    activity, LogTab.defaultLogType(), embedded = true, active = logVisible,
                                     bottomInset = (if (floatingNav) 88.dp else 12.dp) + navBarInset
                                 )
                             }
                         }
                     }
-                    if (selectedTab != 1) {
-                        Column(
-                            Modifier
-                                .fillMaxSize()
-                                // 页面背景延伸到状态栏下方，仅滚动内容避让状态栏。
-                                .statusBarsPadding()
-                                .verticalScroll(rememberScrollState(), enabled = !configDragging)
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                // 悬浮底栏时留出高度，最后一项不会被永久遮住；
-                                // 滚动过程中内容从底栏下方穿过，形成玻璃透视区
-                                .padding(bottom = (if (floatingNav) 88.dp else 12.dp) + navBarInset)
-                        ) {
-                            ThemeSectionFontScale(when (selectedTab) { 0 -> "home"; 2 -> "config"; else -> "settings" }) {
-                                when (selectedTab) {
-                                    0 -> HomeTab(activity)
-                                    2 -> ConfigTab(activity) { configDragging = it }
-                                    3 -> SettingsTab(activity)
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = { tabSlideTransition(initialState, targetState) },
+                        modifier = Modifier.fillMaxSize(),
+                        label = "builtinTab"
+                    ) { tab ->
+                        if (tab == 1) {
+                            // 日志页由上面的常驻层负责展示，这里只留空白占位，让旧页向左/右滑出
+                            Box(Modifier.fillMaxSize())
+                        } else {
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    // 页面背景延伸到状态栏下方，仅滚动内容避让状态栏。
+                                    .statusBarsPadding()
+                                    .verticalScroll(
+                                        when (tab) {
+                                            2 -> configScroll
+                                            3 -> settingsScroll
+                                            else -> homeScroll
+                                        },
+                                        enabled = !configDragging
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    // 悬浮底栏时留出高度，最后一项不会被永久遮住；
+                                    // 滚动过程中内容从底栏下方穿过，形成玻璃透视区
+                                    .padding(bottom = (if (floatingNav) 88.dp else 12.dp) + navBarInset)
+                            ) {
+                                ThemeSectionFontScale(when (tab) { 0 -> "home"; 2 -> "config"; else -> "settings" }) {
+                                    when (tab) {
+                                        0 -> HomeTab(activity)
+                                        2 -> ConfigTab(activity) { configDragging = it }
+                                        3 -> SettingsTab(activity)
+                                    }
                                 }
                             }
                         }
@@ -888,11 +951,8 @@ fun MainScreen(activity: MiuixMainActivity) {
                             backdrop = dockContentBackdrop,
                             size = dockSize,
                             selectedIndex = selectedTab,
-                            onSelect = { tab ->
-                                selectedTab = tab
-                                // 切回首页时刷新数据统计，避免停留在旧值
-                                if (tab == 0) activity.refreshStatistics()
-                            },
+                            // 切回首页时刷新数据统计，避免停留在旧值
+                            onSelect = { tab -> selectTab(tab) },
                             // 只关闭内置页选中胶囊的色散，消除上下缘黄蓝亮线；第三方主题保持原效果。
                             capsuleChromaticAberration = false,
                             modifier = Modifier

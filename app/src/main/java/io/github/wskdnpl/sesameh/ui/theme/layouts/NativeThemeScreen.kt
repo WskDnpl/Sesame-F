@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -223,9 +224,14 @@ internal fun NativeThemeScreen(activity: MiuixMainActivity, native: HomeStyle, s
                     // 每个标签页都要在内容采样层内绘制底色，空日志页也保留玻璃环境光。
                     Box(Modifier.fillMaxSize().drawBehind { drawRect(wash) })
 
-                    Box(Modifier.fillMaxSize().reveal(selectedTab to themeName)) {
-                    ThemeSectionFontScale(listOf("home", "logs", "config", "settings")[selectedTab]) {
-                    if (selectedTab == 1) {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = { tabSlideTransition(initialState, targetState) },
+                        modifier = Modifier.fillMaxSize(),
+                        label = "nativeTab"
+                    ) { tab ->
+                    ThemeSectionFontScale(listOf("home", "logs", "config", "settings")[tab]) {
+                    if (tab == 1) {
                         // 日志 tab：直接全屏嵌入日志查看页（横向分类条 + 日志列表），
                         // 自管理滚动，不套外层 verticalScroll；embedded 模式不再重复预留状态栏
                         Box(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -241,7 +247,7 @@ internal fun NativeThemeScreen(activity: MiuixMainActivity, native: HomeStyle, s
                                 .fillMaxSize()
                                 // 滚动内容从状态栏下方开始，背景采样层仍覆盖整个屏幕。
                                 .statusBarsPadding()
-                                .verticalScroll(when (selectedTab) {
+                                .verticalScroll(when (tab) {
                                     2 -> configScroll
                                     3 -> settingsScroll
                                     else -> homeScroll
@@ -251,7 +257,7 @@ internal fun NativeThemeScreen(activity: MiuixMainActivity, native: HomeStyle, s
                                 // 滚动过程中内容从底栏下方穿过，形成玻璃透视区
                                 .padding(bottom = dockClearance)
                         ) {
-                            when (selectedTab) {
+                            when (tab) {
                                 0 -> HomeTab(activity,openThemes) { onTab(it) }
                                 2 -> ConfigTab(activity)
                                 3 -> SettingsTab(activity,openThemes,themeName)
@@ -260,7 +266,7 @@ internal fun NativeThemeScreen(activity: MiuixMainActivity, native: HomeStyle, s
                     }
                 }
 
-                }
+                    }
                 }
                 // 两种布局共用原生液态导航，开关只决定悬浮间距和底部承托面。
                 if (hideDock) ThemeManagerEscapeChip(
@@ -275,10 +281,7 @@ internal fun NativeThemeScreen(activity: MiuixMainActivity, native: HomeStyle, s
                         backdrop = contentBackdrop,
                         size = dock,
                         selectedIndex = selectedTab,
-                        onSelect = { tab ->
-                            onTab(tab)
-                            if (tab == 0) activity.refreshStatistics()
-                        },
+                        onSelect = { tab -> onTab(tab) },
                         modifier = Modifier.padding(horizontal = dock.margin)
                             .widthIn(max = dock.maxWidth)
                     )
