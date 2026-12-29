@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -555,6 +556,7 @@ private fun ThemeSettingsScreen(
     var showUiDialog by remember { mutableStateOf(false) }
     var uiSlider by remember { mutableFloatStateOf(currentUiPercent.toFloat()) }
     var uiText by remember { mutableStateOf(currentUiPercent.toString()) }
+    var showAccentDialog by remember { mutableStateOf(false) }
     var choiceDialog by remember { mutableStateOf<ThemeSettingDefinition?>(null) }
 
     fun openFontDialog(section: String? = null) {
@@ -618,6 +620,30 @@ private fun ThemeSettingsScreen(
                         )
                     }
                 }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            SmallTitle(text = "配色")
+            CardColumn {
+                ArrowPreference(
+                    title = "自定义强调色",
+                    summary = "设置全局强调色，经典主题同样生效；留空则跟随系统取色",
+                    endActions = {
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(DynamicColorPrefs.keyColor ?: MiuixTheme.colorScheme.primary)
+                                .border(
+                                    1.dp,
+                                    MiuixTheme.colorScheme.onSurface.copy(alpha = 0.22f),
+                                    CircleShape
+                                )
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    },
+                    onClick = { showAccentDialog = true }
+                )
             }
 
             Spacer(Modifier.height(12.dp))
@@ -952,6 +978,16 @@ private fun ThemeSettingsScreen(
                     }
                 )
             }
+        }
+    }
+
+    if (showAccentDialog) {
+        AccentColorDialog(
+            initial = DynamicColorPrefs.keyColor,
+            onDismiss = { showAccentDialog = false }
+        ) { chosen ->
+            DynamicColorPrefs.setKeyColor(context, chosen)
+            showAccentDialog = false
         }
     }
 

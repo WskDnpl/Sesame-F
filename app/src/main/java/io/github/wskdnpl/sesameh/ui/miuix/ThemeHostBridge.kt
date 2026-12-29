@@ -3,16 +3,31 @@ package io.github.wskdnpl.sesameh.ui.miuix
 import android.content.Intent
 import android.os.Build
 import androidx.compose.runtime.Composable
+import io.github.wskdnpl.sesameh.ui.theme.SesameTreeAccountDropdown
+import io.github.wskdnpl.sesameh.ui.theme.SesameTreeAccountPickerDialog
+import io.github.wskdnpl.sesameh.ui.theme.SesameTreeAccountStatsSection
+import io.github.wskdnpl.sesameh.ui.theme.SesameTreeEnvironmentDialog
+import io.github.wskdnpl.sesameh.ui.theme.SesameTreeFooterMetricsSection
+import io.github.wskdnpl.sesameh.ui.theme.SesameTreePeriodCardsSection
+import io.github.wskdnpl.sesameh.ui.theme.accentThemePalette
+import io.github.wskdnpl.sesameh.ui.theme.defaultThemePalette
+import io.github.wskdnpl.sesameh.ui.theme.emptyIllustratedPage
 import io.github.wskdnpl.sesameh.ui.theme.resolveThemePalette
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -23,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -30,8 +46,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
+import top.yukonga.miuix.kmp.basic.Text
 import io.github.wskdnpl.sesameh.BuildConfig
 import io.github.wskdnpl.sesameh.R
 import io.github.wskdnpl.sesameh.data.AppConfig
@@ -469,5 +487,137 @@ fun ThemeManagerEscapeChip(theme: ThemePackage, modifier: Modifier = Modifier) {
             style = TextStyle(color = palette.pillText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
             maxLines = 1
         )
+    }
+}
+
+/**
+ * 默认主题首页使用的「芝麻树」卡片组合：
+ * - 账号统计标题旁提供账号切换；下方为本月/今日数据与次数统计卡片组；
+ * - 再往下是总获得/获取肥料/会员积分/当前总积分四项汇总；
+ * 页面背景与外部遮罩完全沿用默认主题，不引入芝麻树主题的背景图/蒙层。
+ * 运行环境明细收进顶部横幅的文字入口，点开弹窗查看。
+ */
+@Composable
+fun DefaultHomeSesameTreeCards(
+    activity: MiuixMainActivity,
+    dark: Boolean,
+    showEnvironment: Boolean = false,
+    onDismissEnvironment: () -> Unit = {}
+) {
+    val statisticsVersion = activity.statisticsVersion
+    val statisticsPages = activity.statisticsPages
+    val frameworkName = activity.frameworkName
+    val frameworkInjection = activity.frameworkInjection
+    val frameworkRoot = activity.frameworkRoot
+    val buildState = githubBuildState.value
+
+    val basePages = remember(statisticsPages) {
+        statisticsPages.map { it.toIllustratedPage(emptyMap()) }
+    }
+    var histories by remember(statisticsPages) {
+        mutableStateOf<Map<Int, Map<LocalDate, IllustratedDayValue>>>(emptyMap())
+    }
+    LaunchedEffect(statisticsPages, statisticsVersion) {
+        // 后台记账不会改变 Activity 状态，定时读取让趋势图与统计表同步刷新
+        while (true) {
+            val snapshot = statisticsPages
+            histories = withContext(Dispatchers.IO) { buildIllustratedHistories(snapshot) }
+            delay(10_000L)
+        }
+    }
+    var memberData by remember(statisticsPages.map { it.userId }) {
+        mutableStateOf<Map<Int, MemberPointSnapshot>>(emptyMap())
+    }
+    LaunchedEffect(statisticsPages, statisticsVersion) {
+        while (true) {
+            val snapshot = statisticsPages
+            memberData = withContext(Dispatchers.IO) { buildMemberPointSnapshots(snapshot) }
+            delay(3_000L)
+        }
+    }
+    val pages = basePages.mapIndexed { index, page ->
+        val member = memberData[index]
+        page.copy(
+            history = histories[index] ?: emptyMap(),
+            memberEarnedByDay = member?.earnedByDay ?: emptyMap(),
+            memberPointBalance = member?.balance
+        )
+    }
+    val status = when (activity.uiRunType) {
+        RunType.MODEL -> IllustratedStatus.LOADED
+        RunType.DISABLE -> IllustratedStatus.DISCONNECTED
+        else -> IllustratedStatus.DETECTING
+    }
+    val environmentRows = remember(frameworkName, frameworkInjection, frameworkRoot, buildState) {
+        buildEnvironmentRows(frameworkName, frameworkInjection, frameworkRoot, buildState)
+    }
+    val state = IllustratedHomeState(
+        appTitle = "芝麻粒-H",
+        versionName = io.github.wskdnpl.sesameh.BuildConfig.VERSION_NAME,
+        status = status,
+        hasPermission = activity.hasPermission,
+        statsLoaded = statisticsPages.isNotEmpty(),
+        pages = pages,
+        darkTheme = dark,
+        environmentRows = environmentRows
+    )
+    val palette = defaultThemePalette(dark)
+    // 卡片与统计配色随当前主题强调色（Miuix 动态配色）变化
+    val accent = MiuixTheme.colorScheme.primary
+    val accountPalette = remember(accent, dark) { accentThemePalette(accent, dark) }
+    var selectedPageIndex by remember { mutableIntStateOf(0) }
+    var showAccountPicker by remember { mutableStateOf(false) }
+    val currentPage = pages.getOrNull(selectedPageIndex.coerceIn(0, pages.lastIndex))
+        ?: emptyIllustratedPage("暂无数据")
+
+    Spacer(Modifier.height(4.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "账号统计",
+            style = MiuixTheme.textStyles.headline1,
+            color = MiuixTheme.colorScheme.onBackground
+        )
+        Spacer(Modifier.weight(1f))
+        SesameTreeAccountDropdown(
+            state = state,
+            page = currentPage,
+            palette = accountPalette,
+            onClick = { if (state.hasPermission) showAccountPicker = true }
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    // 四张数据卡片与四项汇总合为一个整体：淡强调色渐变背景色块
+    val blockBrush = Brush.verticalGradient(
+        listOf(
+            accent.copy(alpha = if (dark) 0.16f else 0.12f),
+            accent.copy(alpha = if (dark) 0.05f else 0.04f)
+        )
+    )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(blockBrush)
+            .padding(12.dp)
+    ) {
+        SesameTreePeriodCardsSection(page = currentPage, palette = accountPalette)
+        Spacer(Modifier.height(6.dp))
+        SesameTreeFooterMetricsSection(state = state, page = currentPage, palette = accountPalette)
+    }
+    if (showAccountPicker) {
+        SesameTreeAccountPickerDialog(
+            pages = pages,
+            selectedIndex = selectedPageIndex,
+            palette = accountPalette,
+            dark = dark,
+            onSelect = { index ->
+                selectedPageIndex = index
+                showAccountPicker = false
+            },
+            onDismiss = { showAccountPicker = false }
+        )
+    }
+    if (showEnvironment) {
+        SesameTreeEnvironmentDialog(state = state, palette = palette, onDismiss = onDismissEnvironment)
     }
 }

@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -901,16 +902,22 @@ private fun PeriodCard(
     collected: Int,
     helped: Int,
     watered: Int,
-    palette: ThemePalette
+    palette: ThemePalette,
+    glassOutline: Boolean = false
 ) {
     val typography = LocalThemeTypography.current
     val values = listOf(formatGrams(collected), formatGrams(helped), formatGrams(watered))
     ThemeCard(
         modifier = modifier,
         corner = 16.dp,
-        padding = 7.dp
+        padding = 7.dp,
+        glassOutline = glassOutline
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             top.yukonga.miuix.kmp.basic.Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -976,8 +983,11 @@ private fun SmallMetric(
     palette: ThemePalette
 ) {
     val typography = LocalThemeTypography.current
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             top.yukonga.miuix.kmp.basic.Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -1009,16 +1019,22 @@ private fun CountCard(
     day: Int,
     month: Int,
     year: Int,
-    palette: ThemePalette
+    palette: ThemePalette,
+    glassOutline: Boolean = false
 ) {
     val typography = LocalThemeTypography.current
     val values = listOf(day.toString(), month.toString(), year.toString())
     ThemeCard(
         modifier = modifier,
         corner = 16.dp,
-        padding = 7.dp
+        padding = 7.dp,
+        glassOutline = glassOutline
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             top.yukonga.miuix.kmp.basic.Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -1087,13 +1103,16 @@ private fun AccountStatsCard(
     state: IllustratedHomeState,
     pages: List<IllustratedStatPage>,
     palette: ThemePalette,
-    today: LocalDate
+    today: LocalDate,
+    onPageSelected: (Int) -> Unit = {},
+    glassOutline: Boolean = false
 ) {
     val context = LocalContext.current
     var pickedIndex by remember(pages.map { it.uid }) { mutableIntStateOf(-1) }
     // 与顶部使用相同的登录账号优先顺序。
     val defaultAccountIndex = 0
     val pageIndex = if (pickedIndex in pages.indices) pickedIndex else defaultAccountIndex.coerceIn(0, pages.lastIndex)
+    LaunchedEffect(pageIndex) { onPageSelected(pageIndex) }
     val page = pages[pageIndex]
     var preset by remember { mutableStateOf(RangePreset.LAST_7) }
     var customStart by remember { mutableStateOf(today.minusDays(6)) }
@@ -1115,7 +1134,8 @@ private fun AccountStatsCard(
 
     ThemeCard(
         modifier = Modifier.fillMaxWidth(),
-        padding = 8.dp
+        padding = 8.dp,
+        glassOutline = glassOutline
     ) {
         // 标题 + 时间范围选择；仅在极窄屏纵向排
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1127,6 +1147,7 @@ private fun AccountStatsCard(
                     RangePresetSelector(
                         preset = preset,
                         palette = palette,
+                        glassOutline = glassOutline,
                         onSelect = { selected ->
                             preset = selected
                             if (selected == RangePreset.CUSTOM) {
@@ -1142,6 +1163,7 @@ private fun AccountStatsCard(
                     RangePresetSelector(
                         preset = preset,
                         palette = palette,
+                        glassOutline = glassOutline,
                         onSelect = { selected ->
                             preset = selected
                             if (selected == RangePreset.CUSTOM) {
@@ -1218,12 +1240,20 @@ private fun AccountStatsCard(
         }
         Spacer(Modifier.height(5.dp))
 
-        // 图表内嵌面板
+        // 图表内嵌面板：保留强调色渐变，去掉厚重实底
         Column(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(palette.innerCard)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            if (glassOutline) palette.innerCard.copy(alpha = palette.innerCard.alpha * 0.55f)
+                            else palette.innerCard,
+                            palette.innerCard.copy(alpha = palette.innerCard.alpha * 0.20f)
+                        )
+                    )
+                )
                 .padding(horizontal = 6.dp, vertical = 6.dp)
         ) {
             IllustratedChartPanel(
@@ -1233,32 +1263,7 @@ private fun AccountStatsCard(
         }
         Spacer(Modifier.height(5.dp))
 
-        // 底部四项汇总指标：始终一行 4 项，窄屏用自适应字号避免换行挤占高度
-        val collectedText = if (series.hasCollected && series.totalCollected > 0) formatGrams(series.totalCollected) else "—"
-        val fertilizerText = if (series.hasFertilizer && series.totalFertilizer > 0) formatGrams(series.totalFertilizer) else "—"
-        val rangeMemberEarned = page.memberEarnedByDay
-            .filterKeys { !it.isBefore(rangeStart) && !it.isAfter(rangeEnd) }
-            .values.sum()
-        val hasMemberData = page.memberPointBalance != null || page.memberEarnedByDay.isNotEmpty()
-        val memberGainedValue = when {
-            state.memberPointsGained != null -> state.memberPointsGained
-            hasMemberData -> rangeMemberEarned
-            else -> null
-        }
-        val totalPointsValue = page.memberPointBalance ?: state.totalMemberPoints
-        val memberGainedText = memberGainedValue?.let { formatPointNumber(it) } ?: "—"
-        val totalPointsText = totalPointsValue?.let { formatPointNumber(it) } ?: "—"
-        val footerMetrics = listOf(
-            FooterMetricData(Icons.Filled.Eco, "总获得", collectedText, palette.green),
-            FooterMetricData(Icons.Filled.LocalFlorist, "获取肥料", fertilizerText, palette.orange),
-            FooterMetricData(Icons.Filled.WorkspacePremium, "会员积分", memberGainedText, palette.blue, "获得"),
-            FooterMetricData(Icons.Filled.Layers, "当前总积分", totalPointsText, palette.purple)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            footerMetrics.forEach { metric ->
-                FooterMetricTile(metric, Modifier.weight(1f), palette)
-            }
-        }
+        AccountStatsFooterMetrics(state, page, palette, rangeStart, rangeEnd)
     }
 
     if (showAccountPicker) {
@@ -1273,6 +1278,53 @@ private fun AccountStatsCard(
             },
             onDismiss = { showAccountPicker = false }
         )
+    }
+}
+
+/** 四项汇总指标：始终一行 4 项，窄屏用自适应字号避免换行挤占高度 */
+@Composable
+private fun AccountStatsFooterMetrics(
+    state: IllustratedHomeState,
+    page: IllustratedStatPage,
+    palette: ThemePalette,
+    rangeStart: LocalDate,
+    rangeEnd: LocalDate,
+    noBackground: Boolean = false,
+    centered: Boolean = false
+) {
+    val series = remember(page.history, rangeStart, rangeEnd) {
+        buildIllustratedChartSeries(page.history, rangeStart, rangeEnd)
+    }
+    val collectedText = if (series.hasCollected && series.totalCollected > 0) formatGrams(series.totalCollected) else "—"
+    val fertilizerText = if (series.hasFertilizer && series.totalFertilizer > 0) formatGrams(series.totalFertilizer) else "—"
+    val rangeMemberEarned = page.memberEarnedByDay
+        .filterKeys { !it.isBefore(rangeStart) && !it.isAfter(rangeEnd) }
+        .values.sum()
+    val hasMemberData = page.memberPointBalance != null || page.memberEarnedByDay.isNotEmpty()
+    val memberGainedValue = when {
+        state.memberPointsGained != null -> state.memberPointsGained
+        hasMemberData -> rangeMemberEarned
+        else -> null
+    }
+    val totalPointsValue = page.memberPointBalance ?: state.totalMemberPoints
+    val memberGainedText = memberGainedValue?.let { formatPointNumber(it) } ?: "—"
+    val totalPointsText = totalPointsValue?.let { formatPointNumber(it) } ?: "—"
+    val footerMetrics = listOf(
+        FooterMetricData(Icons.Filled.Eco, "总获得", collectedText, palette.green),
+        FooterMetricData(Icons.Filled.LocalFlorist, "获取肥料", fertilizerText, palette.orange),
+        FooterMetricData(Icons.Filled.WorkspacePremium, "会员积分", memberGainedText, palette.blue, "获得"),
+        FooterMetricData(Icons.Filled.Layers, "当前总积分", totalPointsText, palette.purple)
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        footerMetrics.forEach { metric ->
+            FooterMetricTile(
+                metric,
+                Modifier.weight(1f),
+                palette,
+                noBackground = noBackground,
+                centered = centered
+            )
+        }
     }
 }
 
@@ -1299,12 +1351,16 @@ private fun AccountStatsTitle(palette: ThemePalette, modifier: Modifier = Modifi
 private fun RangePresetSelector(
     preset: RangePreset,
     palette: ThemePalette,
+    glassOutline: Boolean = false,
     onSelect: (RangePreset) -> Unit
 ) {
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (palette.cardTop.luminanceLow()) Color(0x33000000) else Color(0x33FFFFFF))
+            .background(
+                if (glassOutline) palette.innerCard.copy(alpha = palette.innerCard.alpha * 0.4f)
+                else if (palette.cardTop.luminanceLow()) Color(0x33000000) else Color(0x33FFFFFF)
+            )
             .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1344,13 +1400,16 @@ private fun AccountDropdown(
     modifier: Modifier,
     label: String,
     palette: ThemePalette,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    borderless: Boolean = false,
+    noBackground: Boolean = false,
+    compact: Boolean = false
 ) {
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(palette.innerCard)
-            .border(1.dp, palette.cardBorder, RoundedCornerShape(50))
+            .then(if (noBackground) Modifier else Modifier.background(palette.innerCard))
+            .then(if (borderless) Modifier else Modifier.border(1.dp, palette.cardBorder, RoundedCornerShape(50)))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1359,8 +1418,8 @@ private fun AccountDropdown(
         BasicText(
             text = label,
             style = themeStyle(typography.body, palette.textPrimary, FontWeight.Medium),
-            modifier = Modifier.weight(1f),
-            maxLines = 2,
+            modifier = if (compact) Modifier else Modifier.weight(1f),
+            maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.width(4.dp))
@@ -1418,16 +1477,29 @@ private fun DateRangePill(
 private fun FooterMetricTile(
     data: FooterMetricData,
     modifier: Modifier,
-    palette: ThemePalette
+    palette: ThemePalette,
+    noBackground: Boolean = false,
+    centered: Boolean = false
 ) {
     val typography = LocalThemeTypography.current
+    val shape = RoundedCornerShape(12.dp)
+    val tileAlpha = if (palette.cardTop.luminanceLow()) 0.14f else 0.10f
+    val bgModifier = when {
+        noBackground -> Modifier
+        else -> Modifier.background(data.color.copy(alpha = tileAlpha))
+    }
     Column(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(data.color.copy(alpha = if (palette.cardTop.luminanceLow()) 0.14f else 0.10f))
-            .padding(horizontal = 5.dp, vertical = 6.dp)
+            .clip(shape)
+            .then(bgModifier)
+            .padding(horizontal = if (noBackground) 2.dp else 5.dp, vertical = 6.dp),
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = if (centered) Modifier.fillMaxWidth() else Modifier,
+            horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             top.yukonga.miuix.kmp.basic.Icon(
                 imageVector = data.icon,
                 contentDescription = null,
@@ -1438,12 +1510,16 @@ private fun FooterMetricTile(
             BasicText(
                 text = data.label,
                 style = themeStyle(typography.footerLabel, palette.textSecondary, FontWeight.Medium, lineHeight = typography.footerLabelLineHeight),
-                modifier = Modifier.weight(1f),
+                modifier = if (centered) Modifier else Modifier.weight(1f),
                 maxLines = 1
             )
         }
         Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
+        Row(
+            modifier = if (centered) Modifier.fillMaxWidth() else Modifier,
+            horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+            verticalAlignment = Alignment.Bottom
+        ) {
             if (data.subLabel != null) {
                 BasicText(
                     text = data.subLabel,
@@ -1801,4 +1877,161 @@ private fun themeStyle(
     if (lineHeight != TextUnit.Unspecified) style = style.copy(lineHeight = lineHeight)
     if (shadow != null) style = style.copy(shadow = shadow)
     return style
+}
+
+/**
+ * 供默认主题首页复用的「芝麻树」数据卡片组：本月/今日数据 + 被水/浇水次数。
+ * 只消费语义快照与调色板，不依赖声明式主题包；外部页面背景与遮罩仍由宿主决定。
+ */
+@Composable
+internal fun SesameTreePeriodCardsSection(
+    page: IllustratedStatPage,
+    palette: ThemePalette
+) {
+    CompositionLocalProvider(LocalThemePalette provides palette) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PeriodCard(
+                    modifier = Modifier.weight(1f),
+                    title = "本月数据",
+                    icon = Icons.Filled.CalendarMonth,
+                    iconColor = palette.green,
+                    collected = page.monthCollected,
+                    helped = page.monthHelped,
+                    watered = page.monthWatered,
+                    palette = palette,
+                    glassOutline = true
+                )
+                PeriodCard(
+                    modifier = Modifier.weight(1f),
+                    title = "今日数据",
+                    icon = Icons.Filled.Today,
+                    iconColor = palette.blue,
+                    collected = page.dayCollected,
+                    helped = page.dayHelped,
+                    watered = page.dayWatered,
+                    palette = palette,
+                    glassOutline = true
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CountCard(
+                    modifier = Modifier.weight(1f),
+                    title = "被水次数",
+                    icon = Icons.Filled.Opacity,
+                    iconColor = palette.blue,
+                    day = page.dayWateredCount,
+                    month = page.monthWateredCount,
+                    year = page.yearWateredCount,
+                    palette = palette,
+                    glassOutline = true
+                )
+                CountCard(
+                    modifier = Modifier.weight(1f),
+                    title = "浇水次数",
+                    icon = Icons.Filled.Water,
+                    iconColor = palette.blue,
+                    day = page.dayWateringCount,
+                    month = page.monthWateringCount,
+                    year = page.yearWateringCount,
+                    palette = palette,
+                    glassOutline = true
+                )
+            }
+        }
+    }
+}
+
+/** 供默认主题首页复用的「芝麻树」账号统计卡片（含范围切换、趋势图与底部四项汇总）。 */
+@Composable
+internal fun SesameTreeAccountStatsSection(
+    state: IllustratedHomeState,
+    pages: List<IllustratedStatPage>,
+    palette: ThemePalette,
+    today: LocalDate = LocalDate.now(),
+    onPageSelected: (Int) -> Unit = {},
+    glassOutline: Boolean = false
+) {
+    CompositionLocalProvider(LocalThemePalette provides palette) {
+        AccountStatsCard(
+            state = state, pages = pages, palette = palette, today = today,
+            onPageSelected = onPageSelected, glassOutline = glassOutline
+        )
+    }
+}
+
+/** 供默认主题首页复用的「账号统计」四项汇总（总获得/获取肥料/会员积分/当前总积分）。 */
+@Composable
+internal fun SesameTreeFooterMetricsSection(
+    state: IllustratedHomeState,
+    page: IllustratedStatPage,
+    palette: ThemePalette,
+    today: LocalDate = LocalDate.now()
+) {
+    CompositionLocalProvider(LocalThemePalette provides palette) {
+        AccountStatsFooterMetrics(
+            state = state,
+            page = page,
+            palette = palette,
+            rangeStart = today.minusDays(6),
+            rangeEnd = today,
+            noBackground = true,
+            centered = true
+        )
+    }
+}
+
+/** 供默认主题首页放在「账号统计」标题旁的账号选择胶囊。 */
+@Composable
+internal fun SesameTreeAccountDropdown(
+    state: IllustratedHomeState,
+    page: IllustratedStatPage,
+    palette: ThemePalette,
+    onClick: () -> Unit
+) {
+    CompositionLocalProvider(LocalThemePalette provides palette) {
+        AccountDropdown(
+            modifier = Modifier.widthIn(max = 190.dp),
+            label = accountButtonLabel(state, page),
+            palette = palette,
+            onClick = onClick,
+            borderless = true,
+            noBackground = true,
+            compact = true
+        )
+    }
+}
+
+/** 供默认主题首页使用的账号选择弹窗。 */
+@Composable
+internal fun SesameTreeAccountPickerDialog(
+    pages: List<IllustratedStatPage>,
+    selectedIndex: Int,
+    palette: ThemePalette,
+    dark: Boolean,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    CompositionLocalProvider(LocalThemePalette provides palette) {
+        AccountPickerDialog(
+            pages = pages,
+            selectedIndex = selectedIndex,
+            palette = palette,
+            dark = dark,
+            onSelect = onSelect,
+            onDismiss = onDismiss
+        )
+    }
+}
+
+/** 默认主题首页保留运行环境详情入口时复用的弹窗。 */
+@Composable
+internal fun SesameTreeEnvironmentDialog(
+    state: IllustratedHomeState,
+    palette: ThemePalette,
+    onDismiss: () -> Unit
+) {
+    CompositionLocalProvider(LocalThemePalette provides palette) {
+        EnvironmentDialog(state = state, palette = palette, onDismiss = onDismiss)
+    }
 }

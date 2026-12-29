@@ -20,6 +20,7 @@ import io.github.wskdnpl.sesameh.BuildConfig
 import io.github.wskdnpl.sesameh.data.AccountSwitchConfig
 import io.github.wskdnpl.sesameh.ui.settings.NativeTabPolicy
 import io.github.wskdnpl.sesameh.ui.HostBridge
+import io.github.wskdnpl.sesameh.ui.theme.DynamicColorPrefs
 import io.github.wskdnpl.sesameh.ui.theme.LocalHostThemeStyle
 import io.github.wskdnpl.sesameh.ui.theme.ThemePrefs
 import io.github.wskdnpl.sesameh.ui.theme.BackdropStyle
@@ -96,11 +97,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.paint
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -734,6 +741,9 @@ fun MainScreen(activity: MiuixMainActivity) {
     val cardBackdrop = rememberLayerBackdrop(backgroundColor = pageBackground)
     // 卡片采样层与是否悬浮底栏无关；否则关闭底栏后卡片只剩纯色采样，看起来就是白卡。
     val useGlassBackdrop = LiquidGlass.effectiveLevel != GlassLevel.OFF && LiquidGlass.realGlassSupported
+    // 仅主动选择 Monet 动态取色模式时首页才铺动态背景；
+    // 「跟随系统 / 浅色 / 深色」保持纯色底，自定义强调色仍作用于 UI 配色本身。
+    val dynamicAccentBackground = DynamicColorPrefs.selectedMode(context).monet
     // 经典主题卡片保持纯色，但开启悬浮底栏时单独给底栏录背景做磨砂模糊（不加折射）。
     val classicDockBlur = ThemePrefs.activeTheme.isClassic && floatingNav && LiquidGlass.backdropSampling
     // 第三方底栏在 Android 12 也能用系统模糊，按第三方逻辑单独判断是否录制内容。
@@ -832,9 +842,13 @@ fun MainScreen(activity: MiuixMainActivity) {
         CompositionLocalProvider(LocalLiquidGlassBackdrop provides cardBackdrop) {
             BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
                 val dockSize = DockSize(maxWidth, maxHeight, floatingNav, LocalDensity.current.fontScale)
+                val pageMaxHeight = maxHeight
+                val pageMaxWidth = maxWidth
+                // 首页内容结束位置（px，不随滚动变化），用于让芝麻树图自适应剩余背景区域
+                var homeContentBottomPx by remember { mutableFloatStateOf(0f) }
                 if (useGlassBackdrop) {
                     // 卡片采样层与可见页面使用同一张壁纸，不能只给采样层铺底色。
-                    if (backdropActive || selectedTab == 0) {
+                    if (backdropActive || (dynamicAccentBackground && selectedTab == 0)) {
                         GlassAmbientBackground(
                             dark = glassContentDark(pageBackground.luminance() < 0.35f),
                             accent = pageAccent,
@@ -857,11 +871,55 @@ fun MainScreen(activity: MiuixMainActivity) {
                             }
                         )
                 ) {
-                    if (backdropActive || ((useGlassBackdrop || dockGlassActive) && selectedTab == 0)) {
+                    if (backdropActive || ((useGlassBackdrop || dockGlassActive) && dynamicAccentBackground && selectedTab == 0)) {
                         GlassAmbientBackground(
                             dark = glassContentDark(pageBackground.luminance() < 0.35f),
                             accent = pageAccent,
                             modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    // 默认主题且未套用字体包/主题包壁纸时，首页「数据区下方 → 底栏上方」
+                    // 这段空白背景层铺芝麻树装饰图，按剩余空间等比自适应，不随内容滚动。
+                    // 深色背景用白树干素材，浅色背景用深色树干素材。
+                    if (selectedTab == 0 && !backdropActive && LocalHostThemeStyle.current == null &&
+                        homeContentBottomPx > 0f
+                    ) {
+                        // 悬浮底栏实际顶边：底栏高度 + 底部留白，避免用滚动预留高度造成图「悬空」
+                        val dockTop = if (floatingNav) {
+                            dockSize.height + 12.dp + navBarInset
+                        } else {
+                            navBarInset
+                        }
+                        val contentBottomDp = with(LocalDensity.current) { homeContentBottomPx.toDp() }
+                        val topGap = 8.dp
+                        val visualGap = 6.dp
+                        val usableHeight = (pageMaxHeight - contentBottomDp - dockTop - topGap - visualGap)
+                            .coerceAtLeast(80.dp)
+                        // 显式按素材比例算宽高并贴底对齐：宽度最多占屏宽 86%，高度不够时按高度等比收缩，
+                        // 高屏上宽度受限时也始终以底边对齐底栏上方，不再垂直居中而悬空。
+                        val aspect = 514f / 395f
+                        val maxDrawWidth = pageMaxWidth * 0.86f
+                        val widthByHeight = usableHeight * aspect
+                        val drawWidth = if (maxDrawWidth < widthByHeight) maxDrawWidth else widthByHeight
+                        val drawHeight = drawWidth / aspect
+                        // 素材底部自带约 11/395 的透明留白，向下偏移同样距离，让树干视觉底边真正贴住底栏上方
+                        val alphaBottomMargin = drawHeight * (11f / 395f)
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = dockTop + visualGap)
+                                .offset(y = alphaBottomMargin)
+                                .width(drawWidth)
+                                .height(drawHeight)
+                                .paint(
+                                    painter = painterResource(
+                                        if (glassContentDark(pageBackground.luminance() < 0.35f))
+                                            R.drawable.home_sesame_tree_dark
+                                        else R.drawable.home_sesame_tree_light
+                                    ),
+                                    contentScale = ContentScale.Fit,
+                                    sizeToIntrinsics = false
+                                )
                         )
                     }
                     // 日志页进过一次就常驻：切回来直接是上次的列表，不会再出现「加载中」空窗；
@@ -932,7 +990,9 @@ fun MainScreen(activity: MiuixMainActivity) {
                             ) {
                                 ThemeSectionFontScale(when (tab) { 0 -> "home"; 2 -> "config"; else -> "settings" }) {
                                     when (tab) {
-                                        0 -> HomeTab(activity)
+                                        0 -> HomeTab(activity) {
+                                            if (homeScroll.value == 0) homeContentBottomPx = it
+                                        }
                                         2 -> ConfigTab(activity) { configDragging = it }
                                         3 -> SettingsTab(activity)
                                     }
@@ -976,7 +1036,7 @@ fun MainScreen(activity: MiuixMainActivity) {
 }
 
 @Composable
-fun HomeTab(activity: MiuixMainActivity) {
+fun HomeTab(activity: MiuixMainActivity, onContentBottom: (Float) -> Unit = {}) {
     val context = LocalContext.current
     // 订阅 Compose state：onServiceBind / 状态广播到达时会自动重组刷新首页状态
     val activated = activity.uiRunType == RunType.MODEL
@@ -986,14 +1046,25 @@ fun HomeTab(activity: MiuixMainActivity) {
     val scheme = MiuixTheme.colorScheme
     val darkCard = LocalHostThemeStyle.current?.dark
         ?: glassContentDark(scheme.surface.luminance() < 0.35f)
-    val statusText = if (darkCard) Color(0xFFA5D6A7) else Color(0xFF2E7D32)
-    val statusIcon = if (darkCard) Color(0xFF81C784) else Color(0xFF2E7D32)
-    GlassCardColumn(
-        modifier = Modifier.fillMaxWidth(),
-        // 首页试点：叠加底栏胶囊同款浅亮玻璃面，卡片才有「玻璃浮在背景上」的凸面感
-        specular = true
+    // 横幅文字与状态图标跟随当前主题强调色，避免单独停留在固定绿色
+    val statusText = scheme.primary
+    val statusIcon = scheme.primary
+    var showEnvironment by remember { mutableStateOf(false) }
+    // 顶部横幅自成一个整体：淡强调色渐变背景色块，文字与状态图标跟随强调色
+    val bannerBrush = Brush.verticalGradient(
+        listOf(
+            statusText.copy(alpha = if (darkCard) 0.16f else 0.12f),
+            statusText.copy(alpha = if (darkCard) 0.05f else 0.04f)
+        )
+    )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(bannerBrush)
+            .padding(horizontal = 16.dp)
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
             // 标题与状态分居两端；「有新版」放在正中间，检测到更新才出现。
             Box(Modifier.fillMaxWidth()) {
                 Text(
@@ -1052,59 +1123,45 @@ fun HomeTab(activity: MiuixMainActivity) {
                         color = statusText
                     )
                 }
-                if (activated) {
-                    Image(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        alignment = Alignment.Center,
-                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(statusIcon)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "运行环境 ›",
+                        style = MiuixTheme.textStyles.body2,
+                        color = statusText,
+                        modifier = Modifier.clickable { showEnvironment = true }
                     )
+                    if (activated) {
+                        Spacer(Modifier.width(8.dp))
+                        Image(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                            alignment = Alignment.Center,
+                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(statusIcon)
+                        )
+                    }
                 }
             }
         }
     }
     Spacer(Modifier.height(16.dp))
 
-    SmallTitle(text = "运行环境")
-    CardColumn(specular = true) {
-        // 不再放「模块状态」「版本」两行：顶部绿色 banner 已经显示激活状态与版本，重复
-        StatusRow("SDK API", Build.VERSION.SDK_INT.toString())
-        StatusRow("设备", MiuixMainActivity.getDeviceDisplayName())
-        StatusRow("系统架构", Build.SUPPORTED_ABIS?.firstOrNull() ?: "")
-        val injection = activity.frameworkInjection
-        val frameworkDisplay = if (injection.isNullOrBlank() || activity.frameworkName.contains(injection)) {
-            activity.frameworkName
-        } else {
-            "${activity.frameworkName} $injection"
-        }
-        StatusRow(
-            when (activity.frameworkRoot) {
-                true -> "root"
-                false -> "免root"
-                null -> "框架"
-            },
-            frameworkDisplay
-        )
-        val buildState = githubBuildState.value
-        StatusRow(
-            "GitHub 构建校验",
-            when (buildState) {
-                GitHubApkVerifier.State.MATCH -> "通过"
-                GitHubApkVerifier.State.MISMATCH -> "不通过"
-                GitHubApkVerifier.State.UNKNOWN -> "未知"
-                null -> "检测中"
-            },
-            if (buildState == GitHubApkVerifier.State.MISMATCH) Color(0xFFD32F2F) else null
-        )
-    }
+    // 默认主题首页采用「芝麻树」风格的数据卡片与四项汇总：
+    // 外部页面背景与遮罩仍为默认主题，配色统一跟随强调色。
+    DefaultHomeSesameTreeCards(
+        activity, dark = darkCard,
+        showEnvironment = showEnvironment,
+        onDismissEnvironment = { showEnvironment = false }
+    )
     Spacer(Modifier.height(16.dp))
-
-    SmallTitle(text = "数据统计")
-    CardColumn(specular = true) {
-        StatisticsTable(activity)
-    }
-    Spacer(Modifier.height(16.dp))
+    // 把首页内容结束位置回报给背景层（根坐标系实际像素，含状态栏与页面padding），
+    // 芝麻树图据此自适应「数据区下方 → 底栏上方」的空间；只在滚动到顶部时采样，避免滚动过程中数值漂移。
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(0.dp)
+            .onGloballyPositioned { onContentBottom(it.positionInRoot().y + it.size.height) }
+    )
 }
 
 @Composable

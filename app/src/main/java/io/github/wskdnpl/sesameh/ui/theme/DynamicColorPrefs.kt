@@ -16,7 +16,7 @@ import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
-/** 主题设置中的基础配色模式；Monet 三种模式会启用动态取色并支持强调色/风格/色彩标准 */
+/** 主题设置中的基础配色模式；深浅色偏好与动态取色可自由组合 */
 enum class DynamicThemeMode(
     val label: String,
     val summary: String,
@@ -24,9 +24,9 @@ enum class DynamicThemeMode(
     val followSystem: Boolean = false,
     val forcedDark: Boolean? = null
 ) {
-    System("跟随系统", "跟随系统深浅色，使用固定配色", false, followSystem = true),
-    Light("浅色", "固定浅色配色", false, forcedDark = false),
-    Dark("深色", "固定深色配色", false, forcedDark = true),
+    System("跟随系统", "跟随系统深浅色，可用自定义强调色", false, followSystem = true),
+    Light("浅色", "固定浅色配色，可用自定义强调色", false, forcedDark = false),
+    Dark("深色", "固定深色配色，可用自定义强调色", false, forcedDark = true),
     MonetSystem("Monet(跟随系统)", "跟随系统深浅色与壁纸取色", true, followSystem = true),
     MonetLight("Monet(浅色)", "浅色模式下的壁纸动态取色", true, forcedDark = false),
     MonetDark("Monet(深色)", "深色模式下的壁纸动态取色", true, forcedDark = true);
@@ -38,6 +38,13 @@ enum class DynamicThemeMode(
         MonetSystem -> ColorSchemeMode.MonetSystem
         MonetLight -> ColorSchemeMode.MonetLight
         MonetDark -> ColorSchemeMode.MonetDark
+    }
+
+    /** 保持同样的深浅色行为，但切换到能让自定义强调色/风格/标准生效的动态调色板模式 */
+    fun withDynamicPalette(): DynamicThemeMode = when (this) {
+        System, MonetSystem -> MonetSystem
+        Light, MonetLight -> MonetLight
+        Dark, MonetDark -> MonetDark
     }
 }
 
@@ -72,9 +79,9 @@ val DynamicAccentPresets = listOf(
 /**
  * 全局动态配色偏好：主题模式、自定义强调色（keyColor）、色彩风格与色彩标准。
  *
- * <p>与 Miuix ThemeController 的三个构造参数一一对应；强调色为空时走系统壁纸取色，
- * 设置强调色或色彩风格后自动切到 Monet 模式，让改动立即生效。设置独立保存，
- * 不随单个主题包切换而丢失（主题包仍管理自己的字体/玻璃/悬浮底栏等设置）。
+ * <p>与 Miuix ThemeController 的构造参数一一对应；「跟随系统 / 浅色 / 深色」决定深浅偏好，
+ * 自定义强调色、色彩风格与色彩标准独立叠加在深浅偏好之上，不会互相覆盖。
+ * 设置独立保存，不随单个主题包切换而丢失（主题包仍管理自己的字体/玻璃/悬浮底栏等设置）。
  */
 object DynamicColorPrefs {
     private const val TAG = "DynamicColorPrefs"
@@ -83,6 +90,7 @@ object DynamicColorPrefs {
     private const val KEY_KEY_COLOR = "key_color"
     private const val KEY_PALETTE = "palette_style"
     private const val KEY_SPEC = "color_spec"
+    private const val KEY_DYNAMIC_PALETTE = "dynamic_palette"
 
     /** null 表示用户尚未在主题设置中显式选择，沿用旧的深浅色 + Monet 开关 */
     var themeMode by mutableStateOf<DynamicThemeMode?>(null)
@@ -96,6 +104,10 @@ object DynamicColorPrefs {
         private set
 
     var colorSpec by mutableStateOf(ThemeColorSpec.Spec2021)
+        private set
+
+    /** 是否启用动态调色板：自定义强调色 / 色彩风格 / 色彩标准 / 壁纸取色都需要它 */
+    var dynamicPaletteEnabled by mutableStateOf(false)
         private set
 
     private var loaded = false
@@ -114,6 +126,7 @@ object DynamicColorPrefs {
         colorSpec = sp.getString(KEY_SPEC, null)?.let { name ->
             ThemeColorSpec.entries.firstOrNull { it.name == name }
         } ?: ThemeColorSpec.Spec2021
+        dynamicPaletteEnabled = sp.getBoolean(KEY_DYNAMIC_PALETTE, keyColor != null)
         loaded = true
     }
 
@@ -125,8 +138,8 @@ object DynamicColorPrefs {
             .onFailure { io.github.wskdnpl.sesameh.util.Log.err(TAG, "保存动态配色失败：${it.message}") }
     }
 
-    /** 当前实际生效的模式：未显式设置时由旧 UI 偏好推导，保持旧配置行为不变 */
-    fun effectiveMode(context: Context): DynamicThemeMode {
+    /** 用户在主题弹窗中选中的模式：未显式设置时由旧 UI 偏好推导，保持旧配置行为不变 */
+    fun selectedMode(context: Context): DynamicThemeMode {
         themeMode?.let { return it }
         val followSystem = readUiFollowSystem(context)
         val dark = readUiDarkMode(context)
@@ -136,6 +149,15 @@ object DynamicColorPrefs {
             dark -> if (monet) DynamicThemeMode.MonetDark else DynamicThemeMode.Dark
             else -> if (monet) DynamicThemeMode.MonetLight else DynamicThemeMode.Light
         }
+    }
+
+    /**
+     * 实际生效的模式：保留用户选择的深浅偏好，仅在启用动态调色板时切到同深浅的 Monet 模式，
+     * 让 Miuix ThemeController 使用自定义强调色/风格/标准生成配色（或系统壁纸取色）。
+     */
+    fun effectiveMode(context: Context): DynamicThemeMode {
+        val selected = selectedMode(context)
+        return if (dynamicPaletteEnabled) selected.withDynamicPalette() else selected
     }
 
     fun isDark(context: Context): Boolean =
@@ -156,37 +178,57 @@ object DynamicColorPrefs {
         saveUiMode(
             context,
             darkMode = mode.forcedDark,
-            followSystem = if (mode.followSystem) true else false
+            followSystem = mode.followSystem
         )
-        LiquidGlass.setMonetEnabled(context, mode.monet)
+        LiquidGlass.setMonetEnabled(context, effectiveMode(context).monet)
     }
 
+    /** 设置自定义强调色；传 null 表示清除自定义色并恢复系统壁纸取色，深浅偏好始终不变 */
     fun setKeyColor(context: Context, color: Color?) {
         loaded = true
         keyColor = color
-        persist(context) { putString(KEY_KEY_COLOR, color?.let { toHexColor(it) } ?: "") }
-        ensureMonetForDynamicColor(context)
+        dynamicPaletteEnabled = true
+        persist(context) {
+            putString(KEY_KEY_COLOR, color?.let { toHexColor(it) } ?: "")
+            putBoolean(KEY_DYNAMIC_PALETTE, true)
+        }
+        // 动态调色板需要 Monet 模式，但深浅偏好仍由 themeMode 决定，不覆盖用户选择
+        syncLegacyUiState(context)
     }
 
     fun setPaletteStyle(context: Context, style: ThemePaletteStyle) {
         loaded = true
         paletteStyle = style
+        enableDynamicPalette(context)
         persist(context) { putString(KEY_PALETTE, style.name) }
-        ensureMonetForDynamicColor(context)
     }
 
     fun setColorSpec(context: Context, spec: ThemeColorSpec) {
         loaded = true
         colorSpec = spec
+        enableDynamicPalette(context)
         persist(context) { putString(KEY_SPEC, spec.name) }
-        ensureMonetForDynamicColor(context)
     }
 
-    /** 非 Monet 模式下调整强调色/风格/标准不会生效，自动切到 Monet(跟随系统) */
-    private fun ensureMonetForDynamicColor(context: Context) {
-        if (!effectiveMode(context).monet) {
-            setThemeMode(context, DynamicThemeMode.MonetSystem)
+    /** 启用动态调色板；固定配色模式下缺少种子色时补一个默认主色，让风格/标准立即生效 */
+    private fun enableDynamicPalette(context: Context) {
+        dynamicPaletteEnabled = true
+        if (keyColor == null && !selectedMode(context).monet) {
+            keyColor = ThemeController().lightColors.primary
+            persist(context) { putString(KEY_KEY_COLOR, keyColor?.let { toHexColor(it) } ?: "") }
         }
+        syncLegacyUiState(context)
+    }
+
+    /** 同步旧 UI 深浅偏好与 Monet 开关；themeMode 保持用户所选，不被动态取色覆盖 */
+    private fun syncLegacyUiState(context: Context) {
+        val selected = selectedMode(context)
+        saveUiMode(
+            context,
+            darkMode = selected.forcedDark,
+            followSystem = selected.followSystem
+        )
+        LiquidGlass.setMonetEnabled(context, effectiveMode(context).monet)
     }
 
     fun toHexColor(color: Color): String {

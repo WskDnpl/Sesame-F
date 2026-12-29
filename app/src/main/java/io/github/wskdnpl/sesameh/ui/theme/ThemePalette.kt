@@ -130,6 +130,62 @@ val IllustratedDarkPalette = ThemePalette(
 fun defaultThemePalette(dark: Boolean): ThemePalette =
     if (dark) IllustratedDarkPalette else IllustratedLightPalette
 
+/**
+ * 由当前主题强调色派生的调色板：卡片底色透明，图表/胶囊/图标/数值随强调色变化。
+ * 辅色按强调色色相偏移生成，保留渐变层次，避免换强调色时出现固定的绿橙蓝撞色。
+ */
+fun accentThemePalette(accent: Color, dark: Boolean): ThemePalette {
+    val base = defaultThemePalette(dark)
+    // 纯 Kotlin RGB→HSV，避免依赖 android.graphics.Color，便于在 JVM 单测中校验
+    val r = accent.red
+    val g = accent.green
+    val b = accent.blue
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val delta = max - min
+    val h = when {
+        delta <= 0f -> 0f
+        max == r -> (60f * ((g - b) / delta) + 360f) % 360f
+        max == g -> 60f * ((b - r) / delta) + 120f
+        else -> 60f * ((r - g) / delta) + 240f
+    }
+    val s = if (max <= 0f) 0f else delta / max
+    val v = max
+    fun shifted(deltaH: Float, satScale: Float = 0.85f, valBoost: Float = 1.1f): Color {
+        val hh = ((h + deltaH) % 360f + 360f) % 360f / 60f
+        val ss = (s * satScale).coerceIn(0.12f, 1f)
+        val vv = (v * valBoost).coerceIn(0.35f, 1f)
+        val c = vv * ss
+        val x = c * (1f - kotlin.math.abs(hh % 2f - 1f))
+        val m = vv - c
+        val (r1, g1, b1) = when (hh.toInt()) {
+            0 -> Triple(c, x, 0f)
+            1 -> Triple(x, c, 0f)
+            2 -> Triple(0f, c, x)
+            3 -> Triple(0f, x, c)
+            4 -> Triple(x, 0f, c)
+            else -> Triple(c, 0f, x)
+        }
+        return Color(r1 + m, g1 + m, b1 + m, accent.alpha)
+    }
+    // 保留 base 的 cardTop/cardBottom 供组件判断深浅；默认首页卡片走 ThemeCard(glassOutline = true)，不画底色与边框
+    return base.copy(
+        innerCard = accent.copy(alpha = if (dark) 0.12f else 0.14f),
+        // 仅用于弹窗等原有容器；首页卡片已全部取消描边
+        cardBorder = if (dark) Color(0x3DFFFFFF) else Color(0x3D1E5A7A),
+        textPrimary = if (dark) Color(0xFFF1F8FF) else Color(0xFF122C3D),
+        textSecondary = if (dark) Color(0xFFD3E4F2) else Color(0xFF2F5264),
+        textMuted = if (dark) Color(0xFFA9C4D8) else Color(0xFF5D7A8A),
+        green = accent,
+        selectedGreen = accent,
+        blue = shifted(22f),
+        orange = shifted(-38f, valBoost = 1.15f),
+        purple = shifted(58f, satScale = 0.75f),
+        chartGrid = if (dark) Color(0x26FFFFFF) else Color(0x261E5A7A),
+        chartAxis = if (dark) Color(0x4DFFFFFF) else Color(0x4D1E5A7A)
+    )
+}
+
 /** 用主题 tokens 的 colors 覆盖默认调色板（未提供的键用默认值） */
 fun resolveThemePalette(tokens: ThemeTokens, dark: Boolean): ThemePalette {
     val base = defaultThemePalette(dark)
@@ -191,9 +247,15 @@ fun ThemeCard(
     color: Color? = null,
     borderColor: Color? = null,
     radiusOverride: Dp? = null,
+    glassOutline: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalThemePalette.current
+    if (glassOutline) {
+        // 无底色无边框：由外层整体色块承载背景，卡片只保留内边距
+        Column(modifier.fillMaxWidth().padding(padding), content = content)
+        return
+    }
     val tokens = LocalThemeTokens.current
     val radius = radiusOverride ?: corner ?: tokens.cardRadiusDp.dp
     val shape = RoundedCornerShape(radius)

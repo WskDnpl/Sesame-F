@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,7 +37,6 @@ import io.github.wskdnpl.sesameh.ui.theme.DynamicPaletteStyles
 import io.github.wskdnpl.sesameh.ui.theme.DynamicThemeMode
 import io.github.wskdnpl.sesameh.ui.theme.LocalHostThemeStyle
 import io.github.wskdnpl.sesameh.ui.theme.ThemeActionButton
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -61,7 +58,7 @@ internal fun DynamicColorSection() {
     var styleDialog by remember { mutableStateOf(false) }
     var specDialog by remember { mutableStateOf(false) }
 
-    val mode = DynamicColorPrefs.effectiveMode(context)
+    val mode = DynamicColorPrefs.selectedMode(context)
     val keyColor = DynamicColorPrefs.keyColor
     val styleLabel = DynamicPaletteStyles.firstOrNull { it.style == DynamicColorPrefs.paletteStyle }?.label
         ?: DynamicColorPrefs.paletteStyle.name
@@ -91,12 +88,6 @@ internal fun DynamicColorSection() {
                         )
                 )
                 Spacer(Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Filled.ChevronRight,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(20.dp)
-                )
             },
             onClick = { accentDialog = true }
         )
@@ -187,6 +178,7 @@ internal fun DynamicColorSection() {
 
 @Composable
 private fun RowScope.PreferenceEndLabel(label: String) {
+    // ArrowPreference 自带右侧箭头，这里只显示当前取值，避免重复出现双箭头
     Text(
         text = label,
         fontSize = 14.sp,
@@ -194,17 +186,11 @@ private fun RowScope.PreferenceEndLabel(label: String) {
         maxLines = 1
     )
     Spacer(Modifier.width(8.dp))
-    Icon(
-        imageVector = Icons.Filled.ChevronRight,
-        contentDescription = null,
-        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = Modifier.size(20.dp)
-    )
 }
 
 /** 自定义强调色弹窗：跟随系统 / 预设色板 / 色相-饱和度-明度 / Hex 输入 */
 @Composable
-private fun AccentColorDialog(
+internal fun AccentColorDialog(
     initial: Color?,
     onDismiss: () -> Unit,
     onConfirm: (Color?) -> Unit
@@ -231,7 +217,7 @@ private fun AccentColorDialog(
         )
         RadioButtonPreference(
             title = "跟随系统（壁纸取色）",
-            summary = "不指定强调色，由系统壁纸生成配色",
+            summary = "清除自定义强调色，由系统壁纸生成配色（保持当前深浅色）",
             selected = initial == null,
             onClick = { onConfirm(null) }
         )
