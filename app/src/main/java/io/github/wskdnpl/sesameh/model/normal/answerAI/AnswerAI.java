@@ -86,6 +86,11 @@ public class AnswerAI extends Model {
     private static volatile GeminiAI geminiAI;
     private static volatile int aiProviderChoice = AIProvider.CUSTOM;
 
+    /** AI 答题是否已启用且配置完整；未启用时调用方不应依赖 AI 返回结果。 */
+    public static boolean isAvailable() {
+        return Boolean.TRUE.equals(enable) && customAI != null;
+    }
+
     private final StringModelField customAIUrl = new StringModelField("customAIUrl", "自定义AI | 接口地址（支持本地中转）", "");
     private final ChoiceModelField customAIProtocol = new ChoiceModelField("customAIProtocol", "自定义AI | 接口类型",
             0, new String[]{"Chat Completions", "Responses"});

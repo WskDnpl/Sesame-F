@@ -675,10 +675,6 @@ private fun GroupFieldRow(
         modifier = Modifier.fillMaxWidth()
     ) {
         val field = row.field
-        if (row.modelCode == "AntOrchard" && field.code == "orchardAgriSupport") {
-            AgriSupportSwitch(field = field, onFieldChanged = onDependencyChanged)
-            return@Column
-        }
         if (groupCode == "BASE" && field.code == "taskCycleLastRun") {
             // 上次运行时间属于运行台账而非配置项，只读展示
             ArrowPreference(
@@ -732,26 +728,4 @@ private fun GroupFieldRow(
     }
 }
 
-/** 助农三个历史开关在界面合并为一个；任一旧键曾开启时，合并开关也显示开启。 */
-@Composable
-private fun AgriSupportSwitch(field: ModelField<*>, onFieldChanged: (() -> Unit)?) {
-    val linkedFields = remember(field) {
-        val config = Model.getModelConfigMap()["AntOrchard"]
-        listOf("orchardAgriSupport", "supportAgriDraw", "supportAgriScratch")
-            .mapNotNull { config?.getModelField(it) }
-    }
-    var checked by remember(field) {
-        mutableStateOf(linkedFields.any { it.value as? Boolean == true })
-    }
-    SwitchPreference(
-        title = field.name ?: "助农行动(助农刮刮乐)",
-        summary = field.description,
-        checked = checked,
-        onCheckedChange = { value ->
-            checked = value
-            linkedFields.forEach { it.setObjectValue(value) }
-            onFieldChanged?.invoke()
-        }
-    )
-}
 

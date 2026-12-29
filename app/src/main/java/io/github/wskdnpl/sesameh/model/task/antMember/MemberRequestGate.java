@@ -35,7 +35,13 @@ public final class MemberRequestGate {
     private final MemberActionPacer pacer;
     private final MemberLoopGuard guard;
     private final BudgetGate budgetGate;
+    /** 核心入口分类：预算耗尽时仍放行（只受节拍、同 key 上限与熔断约束）。 */
+    private final java.util.Set<String> coreCategories;
+    /** 核心入口接口（key 的接口路径部分）：预算耗尽时仍放行。 */
+    private final java.util.Set<String> coreApis;
     private String dayKey = "";
+    /** 本轮连续被每日预算拒绝的次数：连续打满即提前收尾，避免每轮 0 秒空转。 */
+    private int budgetDeniedStreak;
 
     public MemberRequestGate(String scope) {
         this(scope, new MemberActionPacer(), new MemberLoopGuard(), null);
@@ -46,15 +52,27 @@ public final class MemberRequestGate {
     }
 
     public MemberRequestGate(String scope, MemberActionPacer pacer, MemberLoopGuard guard, BudgetGate budgetGate) {
+        this(scope, pacer, guard, budgetGate, null, null);
+    }
+
+    /**
+     * @param coreCategories 不允许被每日预算拦下的分类（如模块的唯一入口所在分类），可为空
+     * @param coreApis       不允许被每日预算拦下的接口路径，可为空
+     */
+    public MemberRequestGate(String scope, MemberActionPacer pacer, MemberLoopGuard guard, BudgetGate budgetGate,
+                            java.util.Set<String> coreCategories, java.util.Set<String> coreApis) {
         this.scope = scope == null ? "" : scope.trim();
         this.pacer = pacer == null ? new MemberActionPacer() : pacer;
         this.guard = guard == null ? new MemberLoopGuard() : guard;
         this.budgetGate = budgetGate;
+        this.coreCategories = coreCategories;
+        this.coreApis = coreApis;
     }
 
     /** 轮询型模块每轮开头调用：重置节拍与守卫，并记录当前业务日。 */
     public synchronized void beginRound() {
         dayKey = MemberClock.todayKey(System.currentTimeMillis());
+        budgetDeniedStreak = 0;
         pacer.reset();
         guard.beginRound();
     }
@@ -69,13 +87,14 @@ public final class MemberRequestGate {
         String today = MemberClock.todayKey(nowMillis);
         if (!today.equals(dayKey)) {
             dayKey = today;
+            budgetDeniedStreak = 0;
             pacer.reset();
             guard.beginRound();
         }
     }
 
     /** 扣一次共享的会员每日预算；超限时由 BaseAntMember 按分类打当日日志。未注入预算入口时放行（仅限单测/独立使用）。 */
-    public boolean consumeBudget(String category) {
+    public synchronized boolean consumeBudget(String category) {
         // 火力全开不再消耗或校验每日预算；其它档位保持模块自己的额度。
         if (PerformanceMode.isUnlimitedBudget()) {
             return true;
@@ -84,7 +103,36 @@ public final class MemberRequestGate {
         if (gate == null) {
             return true;
         }
-        return gate.consume(category);
+        if (gate.consume(category)) {
+            budgetDeniedStreak = 0;
+            return true;
+        }
+        // 连续三类额度都打满：后面的步骤只会被瞬间拒绝（不发请求、也不走节拍），
+        // 与「整轮 0 秒结束」实为同一种空转，直接按每日预算耗尽收尾。
+        budgetDeniedStreak++;
+        if (budgetDeniedStreak >= 3) {
+            pacer.stop(MemberActionPacer.StopReason.DAILY_BUDGET);
+        }
+        return false;
+    }
+
+    /**
+     * 是否属于「核心入口」：分类或接口命中即视为核心，不扣也不校验每日预算。
+     *
+     * <p>用于模块唯一入口（运动中心上报步数、神奇海洋状态/首页）这类接口——它们被预算拦下时，
+     * 整个模块当天连状态都读不到，表现成「本轮无操作、RPC 0 次」，用户看到的就是这个任务不干活。
+     * 核心入口仍受节拍、同 key 单轮上限与风控熔断约束，不会无限刷。
+     */
+    public boolean isCore(String key, String category) {
+        if (category != null && coreCategories != null && coreCategories.contains(category)) {
+            return true;
+        }
+        if (key == null || coreApis == null || coreApis.isEmpty()) {
+            return false;
+        }
+        int bar = key.indexOf('|');
+        String api = (bar < 0 ? key : key.substring(0, bar)).trim();
+        return coreApis.contains(api);
     }
 
     /** 占一次本轮请求预算。 */

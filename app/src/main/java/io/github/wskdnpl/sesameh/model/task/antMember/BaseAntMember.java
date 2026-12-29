@@ -31,7 +31,7 @@ import io.github.wskdnpl.sesameh.util.idMap.UserIdMap;
 import java.io.File;
 
 /**
- * 蚂蚁会员的公共基类：会员任务统一处理赚积分主列表、限时福利浏览任务与广告任务（会员广告任务已合并）。
+ * 蚂蚁会员（新版）的公共基类：统一处理赚积分主列表、限时福利浏览任务与广告任务；旧版浏览任务由 LegacyMemberTaskRunner 执行。
  * <p>两类任务共用取数缓存；每日预算、轮内循环守卫、节拍器与性能模式统一约束执行强度，
  * 普通取数失败累计到上限才写当日标记，1009 限流按连续命中次数拉长冷却。
  */
@@ -50,7 +50,7 @@ public abstract class BaseAntMember extends ModelTask {
     }
 
     private static final String AUX_TAG = "BaseAntMember";
-    private static final String LABEL = "会员任务";
+    private static final String LABEL = "会员任务（新版）";
     private static final String SOURCE_MAIN = "main";
     private static final String SOURCE_WELFARE = "welfare";
 
@@ -818,14 +818,14 @@ public abstract class BaseAntMember extends ModelTask {
             JSONObject extMap = it.lightsAdExtMap;
             if (extMap == null) {
                 Log.i(TAG, label + "⏭️跳过[" + it.name + "]#广告任务缺少扩展参数");
-                MessageUtil.MarkTaskBlackListConfirm("AntMember", "AntMemberAdTaskList", "会员广告任务", it.name);
+                MessageUtil.MarkTaskBlackListConfirm("AntMember", "AntMemberTaskList", "会员任务（新版）", it.name);
                 return;
             }
             String bizId = extMap.optString("bizId", "");
             String adId = extMap.optString("adId", "");
             if (bizId.isEmpty() || adId.isEmpty()) {
                 Log.i(TAG, label + "⏭️跳过[" + it.name + "]#广告任务缺少必要参数");
-                MessageUtil.MarkTaskBlackListConfirm("AntMember", "AntMemberAdTaskList", "会员广告任务", it.name);
+                MessageUtil.MarkTaskBlackListConfirm("AntMember", "AntMemberTaskList", "会员任务（新版）", it.name);
                 return;
             }
             int awardNum = parseIntSafe(it.awardPoint);
@@ -850,7 +850,7 @@ public abstract class BaseAntMember extends ModelTask {
                     return;
                 }
                 Log.i(TAG, label + "⏭️广告任务申请失败[" + it.name + "]#" + StringUtil.truncate(applyJo.toString(), 160));
-                MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberAdTaskList", it.name, applyJo);
+                MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberTaskList", it.name, applyJo);
                 setTaskCooldown(it.name, System.currentTimeMillis() / 1000L);
                 return;
             }
@@ -876,7 +876,7 @@ public abstract class BaseAntMember extends ModelTask {
                     return;
                 }
                 Log.i(TAG, label + "⏭️广告任务完成失败[" + it.name + "]#" + StringUtil.truncate(finishJo.toString(), 160));
-                MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberAdTaskList", it.name, finishJo);
+                MessageUtil.checkResultCodeAndMarkTaskBlackList("AntMemberTaskList", it.name, finishJo);
                 setTaskCooldown(it.name, System.currentTimeMillis() / 1000L);
                 return;
             }
@@ -897,63 +897,72 @@ public abstract class BaseAntMember extends ModelTask {
                     && now - cacheAtMs < CACHE_TTL_MS) {
                 return cachedResult;
             }
-            if (!PerformanceMode.isRiskControlOff() && Status.hasFlagToday(FLAG_LIST_RISK)) {
-                ListResult r = new ListResult();
-                r.risk = true;
-                return r;
-            }
-            if (!PerformanceMode.isCircuitBreakerOff() && Status.hasFlagToday(FLAG_LIST_FAILED)) {
-                ListResult r = new ListResult();
-                r.failedAllDay = true;
-                return r;
-            }
+            // 主任务列表与限时福利（逛15秒赚积分等）各自独立：主列表被风控/失败/冷却时仍要请求并处理限时福利
+            ListResult res = new ListResult();
+            boolean mainOk = false;
+            boolean welfareOk = false;
+            boolean mainBlocked = (!PerformanceMode.isRiskControlOff() && Status.hasFlagToday(FLAG_LIST_RISK))
+                    || (!PerformanceMode.isCircuitBreakerOff() && Status.hasFlagToday(FLAG_LIST_FAILED));
+            boolean mainCooling = false;
             if (!force) {
-                if (isCoolingDown(INT_FETCH_COOLDOWN, "会员任务列表")) {
-                    return new ListResult();
+                long cdUntil = Status.getIntFlagToday(INT_FETCH_COOLDOWN);
+                if (!PerformanceMode.isCooldownOff() && cdUntil > 0 && now / 1000L < cdUntil) {
+                    mainCooling = true;
                 }
                 long emptyUntil = Status.getIntFlagToday(INT_EMPTY_COOLDOWN);
-                if (!PerformanceMode.isCooldownOff() && cachedResult != null && Objects.equals(cacheUid, uid)
+                if (!mainBlocked && !mainCooling && cachedResult != null && Objects.equals(cacheUid, uid)
                         && cachedResult.ok && cachedResult.tasks.isEmpty() && now / 1000L < emptyUntil) {
                     return cachedResult;
                 }
             }
-            if (!GUARD.tryRequest("taskFetch", uid) || !consumeBudget(MemberActionBudget.CAT_TASK_FETCH)) {
-                return new ListResult();
-            }
-            JSONObject mainJo;
-            try {
-                mainJo = ThrottleRetry.call(TAG + " signPageTaskListV2", AntMemberRpcCall::signPageTaskListV2);
-            } catch (TaskCancelledException e) {
-                throw e;
-            } catch (Throwable t) {
-                recordOutcome(MemberResultPolicy.Outcome.RETRYABLE);
-                paceSleep();
-                Log.err(TAG, "signPageTaskListV2 err:", t);
-                return force ? new ListResult() : handleFetchFailure("请求异常");
-            }
-            recordOutcome(outcomeOf(mainJo));
-            paceSleep();
-            if (mainJo == null) {
-                return force ? new ListResult() : handleFetchFailure("请求异常");
-            }
-            if (isRiskControl(mainJo)) {
-                if (!force) {
-                    deferAfterRisk(INT_LIST_RISK_HITS, INT_FETCH_COOLDOWN, "会员任务列表");
+            if (!mainBlocked && !mainCooling) {
+                if (GUARD.tryRequest("taskFetch", uid) && consumeBudget(MemberActionBudget.CAT_TASK_FETCH)) {
+                    JSONObject mainJo = null;
+                    boolean requestFailed = false;
+                    try {
+                        mainJo = ThrottleRetry.call(TAG + " signPageTaskListV2", AntMemberRpcCall::signPageTaskListV2);
+                    } catch (TaskCancelledException e) {
+                        throw e;
+                    } catch (Throwable t) {
+                        recordOutcome(MemberResultPolicy.Outcome.RETRYABLE);
+                        paceSleep();
+                        Log.err(TAG, "signPageTaskListV2 err:", t);
+                        requestFailed = true;
+                    }
+                    if (requestFailed || mainJo == null) {
+                        if (!force) {
+                            handleFetchFailure("请求异常");
+                        }
+                    } else {
+                        recordOutcome(outcomeOf(mainJo));
+                        paceSleep();
+                        if (isRiskControl(mainJo)) {
+                            if (!force) {
+                                deferAfterRisk(INT_LIST_RISK_HITS, INT_FETCH_COOLDOWN, "会员任务列表");
+                            }
+                            logOnceResult("memberv2::risk", LABEL + "⏭️任务列表被平台限流，稍后重试");
+                        } else if (!isSuccess(mainJo)) {
+                            if (!force) {
+                                handleFetchFailure("接口返回失败");
+                            }
+                        } else {
+                            if (Status.getIntFlagToday(INT_FETCH_FAIL) > 0) {
+                                Status.setIntFlagToday(INT_FETCH_FAIL, 0);
+                            }
+                            if (Status.getIntFlagToday(INT_LIST_RISK_HITS) > 0) {
+                                Status.setIntFlagToday(INT_LIST_RISK_HITS, 0);
+                            }
+                            ListResult mainRes = parseResult(mainJo, SOURCE_MAIN);
+                            res.nonBrowseCategories.addAll(mainRes.nonBrowseCategories);
+                            for (TaskItem item : mainRes.tasks) {
+                                res.addTask(item);
+                            }
+                            mainOk = mainRes.ok;
+                        }
+                    }
                 }
-                ListResult r = new ListResult();
-                r.risk = true;
-                return r;
             }
-            if (!isSuccess(mainJo)) {
-                return force ? new ListResult() : handleFetchFailure("接口返回失败");
-            }
-            if (Status.getIntFlagToday(INT_FETCH_FAIL) > 0) {
-                Status.setIntFlagToday(INT_FETCH_FAIL, 0);
-            }
-            if (Status.getIntFlagToday(INT_LIST_RISK_HITS) > 0) {
-                Status.setIntFlagToday(INT_LIST_RISK_HITS, 0);
-            }
-            ListResult res = parseResult(mainJo, SOURCE_MAIN);
+            // 限时福利列表：与主列表独立，主列表被风控/失败/冷却时仍照常尝试
             if (!isCoolingDown(INT_WELFARE_COOLDOWN, "限时福利列表")
                     && GUARD.tryRequest("taskQuery", uid)
                     && consumeBudget(MemberActionBudget.CAT_TASK_QUERY)) {
@@ -974,6 +983,7 @@ public abstract class BaseAntMember extends ModelTask {
                             res.addTask(item);
                         }
                         res.nonBrowseCategories.addAll(welfare.nonBrowseCategories);
+                        welfareOk = welfare.ok;
                     } else if (!PerformanceMode.isCooldownOff()) {
                         Status.setIntFlagToday(INT_WELFARE_COOLDOWN,
                                 (int) (now / 1000L + WELFARE_COOLDOWN_SEC));
@@ -990,10 +1000,14 @@ public abstract class BaseAntMember extends ModelTask {
                     }
                 }
             }
+            res.ok = mainOk || welfareOk;
+            if (!res.ok) {
+                return res;
+            }
             cacheUid = uid;
             cacheAtMs = now;
             cachedResult = res;
-            if (res.ok && res.tasks.isEmpty()) {
+            if (res.tasks.isEmpty()) {
                 Status.setIntFlagToday(INT_EMPTY_COOLDOWN, (int) (now / 1000L + EMPTY_COOLDOWN_SEC));
             }
             return res;

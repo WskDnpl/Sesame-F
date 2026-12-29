@@ -946,7 +946,7 @@ private fun buildFieldSearchIndex(): ConfigSearchIndex<FieldHit> {
     ModelGroup.values().forEach { group ->
         Model.getGroupModelConfig(group).values.forEach { modelConfig ->
             val visible = modelConfig.fields.values.filter {
-                it.isVisible(modelConfig) && !isMergedAgriLegacyField(modelConfig.getCode(), it.code)
+                it.isVisible(modelConfig)
             }
             visible.forEach { field ->
                 index.add(

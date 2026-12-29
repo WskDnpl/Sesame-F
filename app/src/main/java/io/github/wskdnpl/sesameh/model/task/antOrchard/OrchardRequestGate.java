@@ -56,7 +56,10 @@ public final class OrchardRequestGate {
             new MemberActionPacer(MAX_ROUND_REQUESTS, MIN_INTERVAL_MS, JITTER_MS, MAX_CONSECUTIVE_FAILURES),
             new MemberLoopGuard(MAX_ROUND_REQUESTS, 20, DEFAULT_MAX_ATTEMPTS_PER_KEY,
                     MAX_CONSECUTIVE_FAILURES, 3),
-            OrchardBudget::consume);
+            OrchardBudget::consume,
+            null,
+            // 开园检查是芭芭农场唯一入口：被预算拦下时 run() 直接返回，整轮 0 秒结束
+            new java.util.HashSet<>(java.util.Collections.singletonList("com.alipay.antfarm.orchardIndex")));
 
     private OrchardRequestGate() {
     }
@@ -81,7 +84,7 @@ public final class OrchardRequestGate {
     public static boolean allow(String key, String category) {
         return !GATE.isStopped()
                 && GATE.tryRequest(key, maxAttemptsFor(category))
-                && GATE.consumeBudget(category);
+                && (GATE.isCore(key, category) || GATE.consumeBudget(category));
     }
 
     /**
@@ -189,7 +192,8 @@ public final class OrchardRequestGate {
                 || all.contains("AUTH_FAILED") || all.contains("UNAUTHORIZED")) {
             return MemberResultPolicy.Outcome.TERMINAL;
         }
-        if (all.contains("102") || all.contains("SYSTEM_BUSY") || all.contains("服务器正在开小差")
+        // 102 只认业务码精确值：文案里含 102 的数字会误判成繁忙，累计 3 次就熔断整轮
+        if (MemberResultPolicy.codeEquals(jo, "102") || all.contains("SYSTEM_BUSY") || all.contains("服务器正在开小差")
                 || all.contains("服务器开小差") || all.contains("系统繁忙") || all.contains("服务繁忙")
                 || all.contains("系统拥挤") || all.contains("开小差")) {
             return MemberResultPolicy.Outcome.SERVER_BUSY;
@@ -211,8 +215,7 @@ public final class OrchardRequestGate {
             return MemberResultPolicy.Outcome.ALREADY_DONE;
         }
         if (all.contains("TIMEOUT") || all.contains("NETWORK") || all.contains("SYSTEM_ERROR")
-                || all.contains("3000") || all.contains("500") || all.contains("502")
-                || all.contains("503") || all.contains("504") || all.contains("网络")
+                || MemberResultPolicy.codeEquals(jo, "3000", "500", "502", "503", "504") || all.contains("网络")
                 || all.contains("超时") || all.contains("系统异常") || all.contains("系统出错")
                 || all.contains("并发") || all.contains("稍后再试") || all.contains("稍后重试")
                 || all.contains("请稍后")) {

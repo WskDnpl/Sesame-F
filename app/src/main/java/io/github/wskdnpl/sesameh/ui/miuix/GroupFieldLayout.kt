@@ -95,7 +95,7 @@ private val fieldCardSpecs: Map<String, List<FieldCardSpec>> = mapOf(
         card("农场施肥", "orchardSpreadManure", "orchardAutoChangeSeed"),
         card("兔子与亲密度", "orchardRabbitGain", "orchardTeamIntimacy"),
         card("合种组队", "orchardTeam", "orchardTeamMaxInvites"),
-        card("庄园互通与助农", "orchardFarmLink", "orchardAgriSupport"),
+        card("庄园互通", "orchardFarmLink", "orchardFarmLink"),
         card("农场乐园与分享", "drawGameCenterAward", "assistFriendList"),
         card("抽抽乐（阿肥寻宝记）", "orchardChouChouLe", "OrchardChouChouLeTaskList"),
         card("自动果树", "orchardAutoHarvest", "orchardAutoPlantSeedList")
@@ -138,10 +138,6 @@ private val sectionTitleWhitelist = mapOf(
     "AntMember" to setOf("会员积分", "黄金票", "福利金", "商家服务", "保障金")
 )
 
-/** 旧配置键继续参与执行和读写，但界面只保留「助农行动(助农刮刮乐)」一个统一开关。 */
-internal fun isMergedAgriLegacyField(modelCode: String, fieldCode: String): Boolean =
-    modelCode == "AntOrchard" && fieldCode in setOf("supportAgriDraw", "supportAgriScratch")
-
 private fun moveBefore(
     fields: List<ModelField<*>>,
     codes: List<String>,
@@ -169,7 +165,7 @@ private fun moveAfter(
 }
 
 private fun orderedFields(modelCode: String, fields: List<ModelField<*>>): List<ModelField<*>> {
-    val visibleFields = fields.filterNot { isMergedAgriLegacyField(modelCode, it.code) }
+    val visibleFields = fields
     return when (modelCode) {
         // 超时重启紧跟保持唤醒；活力值任务三项放在权益兑换前；3小时公益放在健康岛开关前。
         "BaseModel" -> moveAfter(visibleFields, listOf("timeoutRestart"), "stayAwake")

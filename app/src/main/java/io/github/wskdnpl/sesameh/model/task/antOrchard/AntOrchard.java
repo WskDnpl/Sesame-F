@@ -79,7 +79,7 @@ public class AntOrchard extends ModelTask {
     private BooleanModelField orchardLimitedTimeChallenge;
     private BooleanModelField orchardSubplotsTask;
     private BooleanModelField orchardAdRightsTask;
-    private BooleanModelField orchardAgriSupport;
+    // 助农行动（含助农刮刮乐/刮刮卡）功能暂时下线，保留实现供后续复用
     private BooleanModelField orchardLinkGameTask;
 
     private BooleanModelField drawGameCenterAward;
@@ -92,14 +92,14 @@ public class AntOrchard extends ModelTask {
     private BooleanModelField assistFriend;
     private SelectModelField assistFriendList;
     private BooleanModelField orchardChouChouLe;
-    private BooleanModelField supportAgriScratch;
+    // 助农刮刮卡功能暂时下线，保留实现供后续复用
+    // private BooleanModelField supportAgriScratch;
     private BooleanModelField AutoOrchardChouChouLeTaskList;
     private BooleanModelField orchardAutoHarvest;
     private BooleanModelField orchardAutoPlant;
     private ChoiceModelField orchardAutoPlantSeedSource;
     private SelectModelField orchardAutoPlantSeedList;
     private SelectModelField OrchardChouChouLeTaskList;
-    private BooleanModelField supportAgriDraw;
     private static int fertilizerProgress = 0;
 
     /**
@@ -296,8 +296,6 @@ public class AntOrchard extends ModelTask {
                 .setDescription("查询并处理许愿活动与居民营地接管支线（账号未开放时当天自动跳过）"));
         modelFields.addField(orchardAdRightsTask = new BooleanModelField("orchardAdRightsTask", "农场广告权益任务", true)
                 .setDescription("自动领取芭芭农场三类肥料：扩展推荐位广告（约5次×1000g）、施肥礼包广告（最多50次×1000g，达到602上限自动停）、任务列表里奖励为肥料的已完成任务；每日上限服务端会标记并在当天跳过"));
-        modelFields.addField(orchardAgriSupport = new BooleanModelField("orchardAgriSupport", "助农行动(助农刮刮乐)", true)
-                .setDescription("合并百县百品助农行动、好农货抽抽乐与助农刮刮卡：领取成就肥料，并自动完成刮卡、连抽与领奖"));
         modelFields.addField(drawGameCenterAward = new BooleanModelField("drawGameCenterAward", "农场乐园 | 游戏宝箱", true));
         modelFields.addField(receiveOrchardGameStay = new BooleanModelField("receiveOrchardGameStay", "游戏时长任务 | 开启", false));
         //modelFields.addField(driveAnimalType = new ChoiceModelField("driveAnimalType", "驱赶小鸡 | 动作", DriveAnimalType.NONE, DriveAnimalType.nickNames));
@@ -310,8 +308,6 @@ public class AntOrchard extends ModelTask {
         modelFields.addField(orchardChouChouLe = new BooleanModelField("orchardChouChouLe", "抽抽乐(阿肥寻宝记)", false));
         modelFields.addField(AutoOrchardChouChouLeTaskList = new BooleanModelField("AutoOrchardChouChouLeTaskList", "抽抽乐任务 | 自动黑名单", true).setDependsOn("orchardChouChouLe"));
         modelFields.addField(OrchardChouChouLeTaskList = new SelectModelField("OrchardChouChouLeTaskList", "抽抽乐任务 | 黑名单列表", new LinkedHashSet<>(), AlipayOrchardChouChouLeTaskList::getList).setDependsOn("AutoOrchardChouChouLeTaskList"));
-        modelFields.addField(supportAgriDraw = new BooleanModelField("supportAgriDraw", "助农刮刮乐(好农货抽抽乐)", false)
-                .setDescription("自动领取助农成就奖励（各阶段肥料）并刮刮乐，与「抽抽乐(阿肥寻宝记)」是两个不同活动"));
         modelFields.addField(orchardAutoHarvest = new BooleanModelField("orchardAutoHarvest", "自动收果树 | 开启", false)
                 .setDescription("果树种成可兑换时自动打开兑换列表完成收获，静默失败会跳转前台兑换页兜底"));
         modelFields.addField(orchardAutoPlant = new BooleanModelField("orchardAutoPlant", "自动种果树 | 开启", false)
@@ -325,7 +321,8 @@ public class AntOrchard extends ModelTask {
                 new LinkedHashSet<>(Collections.singletonList("glpg")), AlipayOrchardSeed::getList)
                 .setDependsOn("orchardAutoPlantSeedSource")
                 .setDescription("仅在种子来源选择「支付宝种子」时生效：按列表顺序找第一个勾选且有库存的种子种下"));
-        modelFields.addField(supportAgriScratch = new BooleanModelField("supportAgriScratch", "助农刮刮卡 | 自动刮卡与领奖", false));        return modelFields;
+        // 助农行动（含助农刮刮乐/刮刮卡）功能暂时下线，保留实现供后续复用
+        return modelFields;
     }
 
     @Override
@@ -462,32 +459,16 @@ public class AntOrchard extends ModelTask {
                 orchardChouChouLe();
             }
 
-            if (checkStopped("助农行动")) {
-                return;
-            }
-            if (Boolean.TRUE.equals(orchardAgriSupport.getValue())) {
-                // 百县百品助农行动：领成就肥料 + 好农货连抽
-                try {
-                    AgriSupport.execute();
-                } catch (Throwable t) {
-                    Log.err(TAG, "助农行动 err:", t);
-                }
-            } else if (supportAgriDraw.getValue()) {
-                // 兼容旧配置：新旧两条实现不能同时跑，否则同一批奖励与抽奖机会会执行两次。
-                orchardSupportAgriDraw();
-            }
+            // 助农行动（含助农刮刮乐/刮刮卡）功能暂时下线，保留实现供后续复用
+            // if (supportAgriScratch.getValue()) {
+            //     handleSupportAgriScratch();
+            // }
 
             // 农场广告类肥料：静默领取，不在记录页/日志中输出
             if (checkStopped("广告肥料")) {
                 return;
             }
             collectOrchardAdFertilizer();
-            // 助农刮刮卡并入「助农行动(助农刮刮乐)」：主开关或历史独立开关任一开启都会执行，
-            // 旧配置无需迁移；界面统一开关改动时会把三个历史键一起写齐。
-            if (Boolean.TRUE.equals(orchardAgriSupport.getValue())
-                    || Boolean.TRUE.equals(supportAgriScratch.getValue())) {
-                handleSupportAgriScratch();
-            }
             // 完成游戏时长任务: 极速模拟游玩悬浮球游戏领肥料
             if (checkStopped("游戏时长")) {
                 return;

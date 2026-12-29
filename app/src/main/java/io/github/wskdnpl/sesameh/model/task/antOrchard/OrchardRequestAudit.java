@@ -130,14 +130,14 @@ public final class OrchardRequestAudit {
                 "闸门节拍/预算/尝试上限参数缺失、未按分类给同 key 上限（施肥 200 次与乐园/抽抽乐循环会被误熔断）"));
 
         out.add(new Check("门控语义：熔断→同 key 尝试→分类预算；成功口径与上限类按收尾不熔断整轮",
-                gate.contains("return !GATE.isStopped()\n                && GATE.tryRequest(key, maxAttemptsFor(category))\n                && GATE.consumeBudget(category);")
+                gate.contains("return !GATE.isStopped()\n                && GATE.tryRequest(key, maxAttemptsFor(category))\n                && (GATE.isCore(key, category) || GATE.consumeBudget(category));")
                         && gate.contains("if (jo.optBoolean(\"success\", false) || jo.optBoolean(\"isSuccess\", false)) {")
                         && gate.contains("if (\"100000000\".equals(jo.optString(\"code\", \"\").trim())) {")
                         && gate.contains("if (\"0\".equals(jo.optString(\"errCode\", \"\").trim())) {")
                         && gate.contains("if (jo.optBoolean(\"serverGuardReplay\", false)) {\n            return MemberResultPolicy.Outcome.ALREADY_DONE;\n        }")
                         && gate.contains("all.contains(\"1009\")")
                         && gate.contains("all.contains(\"CHEATING TRAFFIC\")")
-                        && gate.contains("all.contains(\"102\")")
+                        && gate.contains("MemberResultPolicy.codeEquals(jo, \"102\")")
                         && gate.contains("all.contains(\"400000040\")")
                         && gate.contains("all.contains(\"1004\")")
                         && gate.contains("all.contains(\"已领取\") || all.contains(\"已领完\")")
@@ -212,7 +212,6 @@ public final class OrchardRequestAudit {
                         && mainCode.contains("if (checkStopped(\"农场任务\")) {")
                         && mainCode.contains("if (checkStopped(\"农场施肥\")) {")
                         && mainCode.contains("if (checkStopped(\"农场抽抽乐\")) {")
-                        && mainCode.contains("if (checkStopped(\"助农行动\")) {")
                         && mainCode.contains("if (checkStopped(\"广告肥料\")) {")
                         && mainCode.contains("if (checkStopped(\"游戏时长\")) {")
                         && mainCode.contains("if (checkStopped(\"自动收获\")) {")

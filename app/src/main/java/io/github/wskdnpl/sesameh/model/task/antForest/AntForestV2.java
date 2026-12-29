@@ -246,6 +246,8 @@ public class AntForestV2 extends ModelTask {
 
     private BooleanModelField energyPvp;
     private BooleanModelField pvpQuiz;
+    private BooleanModelField pvpRecycleQuiz;
+    private IntegerModelField pvpChangeDefenderTime;
 
     @Override
     public ModelFields getFields() {
@@ -274,6 +276,10 @@ public class AntForestV2 extends ModelTask {
         modelFields.addField(pvpQuiz = new BooleanModelField("pvpQuiz", "1V1能量补给站 | 每日竞猜", true)
                 .setDependsOn("energyPvp")
                 .setDescription("在1V1能量补给站浇水若干克能量答一题换奖品；题目优先由「AI答」自定义AI作答，未配置接口地址/令牌等时自动改用百度搜索答案"));
+        modelFields.addField(pvpRecycleQuiz = new BooleanModelField("pvpRecycleQuiz", "回收竞猜|无AI勿开", false)
+                .setDependsOn("energyPvp"));
+        modelFields.addField(pvpChangeDefenderTime = new IntegerModelField("pvpChangeDefenderTime", "换对手|最晚不敌时间(24H制)", 20, 10, 23)
+                .setDependsOn("energyPvp"));
         modelFields.addField(collectWateringBubble = new BooleanModelField("collectWateringBubble", "收取金球", false));
         modelFields.addField(wateredFriendList = new SelectAndCountModelField("wateredFriendList", "统计 | 应被好友浇水", new LinkedHashMap<>(), AlipayUser::getList, "请填写被浇水次数(用于核对金球)", 1, 3));
         modelFields.addField(collectRobExpandEnergyEnable = new BooleanModelField("collectRobExpandEnergyEnable", "倍卡额外能量", true));
@@ -937,7 +943,11 @@ public class AntForestV2 extends ModelTask {
                 //1V1能量挑战
                 if (energyPvp.getValue()) {
                     if (AntForestPvp.updateUserConfigEnergyPvp()) {
-                        AntForestPvp.queryPvpHomeInfo();
+                        AntForestPvp.queryPvpHomeInfo(Boolean.TRUE.equals(pvpRecycleQuiz.getValue()));
+                        Integer latestChangeHour = pvpChangeDefenderTime.getValue();
+                        if (latestChangeHour != null) {
+                            AntForestPvp.changeDefenderIfNeeded(latestChangeHour);
+                        }
                         AntForestPvp.receivePvpRewards();
                         AntForestPvp.matchPvpIfIdle();
                         if (Boolean.TRUE.equals(pvpQuiz.getValue())) {
