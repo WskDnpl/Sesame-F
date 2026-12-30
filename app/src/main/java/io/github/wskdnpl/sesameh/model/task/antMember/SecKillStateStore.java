@@ -17,20 +17,22 @@ import java.util.Set;
 public final class SecKillStateStore {
 
     private static final String SEP = "\\|";
-    private static final int FIELDS = 5;
+    private static final int FIELDS = 6;
 
     private SecKillStateStore() {
     }
 
     /** 可序列化的秒杀状态快照。 */
     public static final class State {
+        public final int dayKey;
         public final int hour;
         public final long offsetMs;
         public final boolean known;
         public final long syncedAt;
         public final Set<String> deadIds;
 
-        public State(int hour, long offsetMs, boolean known, long syncedAt, Set<String> deadIds) {
+        public State(int dayKey, int hour, long offsetMs, boolean known, long syncedAt, Set<String> deadIds) {
+            this.dayKey = dayKey;
             this.hour = hour;
             this.offsetMs = offsetMs;
             this.known = known;
@@ -45,7 +47,8 @@ public final class SecKillStateStore {
             return "";
         }
         StringBuilder sb = new StringBuilder();
-        sb.append(state.hour).append('|')
+        sb.append(state.dayKey).append('|')
+                .append(state.hour).append('|')
                 .append(state.offsetMs).append('|')
                 .append(state.known ? 1 : 0).append('|')
                 .append(state.syncedAt).append('|');
@@ -73,12 +76,13 @@ public final class SecKillStateStore {
             return null;
         }
         try {
-            int hour = Integer.parseInt(parts[0].trim());
-            long offset = Long.parseLong(parts[1].trim());
-            boolean known = "1".equals(parts[2].trim());
-            long syncedAt = Long.parseLong(parts[3].trim());
+            int dayKey = Integer.parseInt(parts[0].trim());
+            int hour = Integer.parseInt(parts[1].trim());
+            long offset = Long.parseLong(parts[2].trim());
+            boolean known = "1".equals(parts[3].trim());
+            long syncedAt = Long.parseLong(parts[4].trim());
             Set<String> ids = new LinkedHashSet<>();
-            String tail = parts[4];
+            String tail = parts[5];
             if (!tail.isEmpty()) {
                 for (String id : tail.split(",")) {
                     if (!id.isEmpty()) {
@@ -86,7 +90,7 @@ public final class SecKillStateStore {
                     }
                 }
             }
-            return new State(hour, offset, known, syncedAt, ids);
+            return new State(dayKey, hour, offset, known, syncedAt, ids);
         } catch (NumberFormatException e) {
             return null;
         }
@@ -96,7 +100,7 @@ public final class SecKillStateStore {
      * 已保存状态是否适用于当前整点：换整点后「无货结论」不应延续，但校时结果在 TTL 内仍可复用。
      * 这里只判断整点是否一致；TTL 由 {@link ServerClockSync#expired(long, long)} 单独判断。
      */
-    public static boolean sameHour(State state, int currentHour) {
-        return state != null && state.hour == currentHour;
+    public static boolean sameHour(State state, int currentDayKey, int currentHour) {
+        return state != null && state.dayKey == currentDayKey && state.hour == currentHour;
     }
 }

@@ -68,8 +68,9 @@ public final class MiniProgramHook {
     };
 
     /** 已 hook 过的类名（跨 loadClass 多次回调去重） */
-    private static final Set<String> deferredHookedClasses =
-            Collections.synchronizedSet(new HashSet<String>());
+    /** 按 Class 对象身份去重，避免不同 ClassLoader 的同名类互相屏蔽。 */
+    private static final Set<Class<?>> deferredHookedClasses =
+            Collections.synchronizedSet(new HashSet<Class<?>>());
 
     /** 已暂存未配对请求：精确 URL -> {时间, 方法行, 请求体}（LRU 上限，防止无响应请求堆积） */
     private static final Map<String, String[]> pendingMiniRequests =
@@ -588,11 +589,12 @@ public final class MiniProgramHook {
         if (!MINI_RESP_CLASS.equals(name) && !ASYNC_REQUEST_HANDLER_CLASS.equals(name)) {
             return;
         }
-        if (!deferredHookedClasses.add(name)) {
-            return;
-        }
-        try {
-            if (MINI_RESP_CLASS.equals(name)) {
+        synchronized (deferredHookedClasses) {
+            if (deferredHookedClasses.contains(clazz)) {
+                return;
+            }
+            try {
+                if (MINI_RESP_CLASS.equals(name)) {
                 int hooked = hookMethodInHierarchy(clazz, "onHandleResponse", new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam p) {
@@ -605,12 +607,15 @@ public final class MiniProgramHook {
                 if (miniDebugEnabled()) {
                     Log.debug("小程序抓包hook已安装: " + name + " onHandleResponse方法=" + hooked + " 进程=" + sProcessName);
                 }
-            } else {
-                installAsyncRequestHookOnClass(clazz);
-            }
-        } catch (Throwable t) {
-            if (miniDebugEnabled()) {
-                Log.debug("小程序抓包hook安装失败: " + name + " " + t.getMessage());
+                } else {
+                    installAsyncRequestHookOnClass(clazz);
+                }
+                // 只有安装流程正常结束才登记；异常时允许后续类加载再次尝试。
+                deferredHookedClasses.add(clazz);
+            } catch (Throwable t) {
+                if (miniDebugEnabled()) {
+                    Log.debug("小程序抓包hook安装失败: " + name + " " + t.getMessage());
+                }
             }
         }
     }

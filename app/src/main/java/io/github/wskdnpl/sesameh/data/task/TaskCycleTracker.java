@@ -43,7 +43,9 @@ public final class TaskCycleTracker {
     /** 汇总日志最短写入间隔，避免同一轮多个任务收尾时刷屏 */
     private static final long SUMMARY_LOG_INTERVAL_MS = 3_000L;
 
-    private static volatile long lastSummaryLogAt = 0L;
+    /** 每个账号独立节流，避免一个账号的汇总日志抑制另一个账号。 */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> lastSummaryLogAt =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private TaskCycleTracker() {
     }
@@ -376,10 +378,16 @@ public final class TaskCycleTracker {
 
     /** 写入独立的「汇总」日志分类；同一账号短时间内只写一次，避免多任务同时收尾刷屏 */
     public static synchronized void logSummary(String uid, Collection<String> enabledTasks, long nowMs) {
-        if (nowMs - lastSummaryLogAt < SUMMARY_LOG_INTERVAL_MS) {
-            return;
+        String key = uid == null ? "" : uid;
+        Long previous = lastSummaryLogAt.putIfAbsent(key, nowMs);
+        if (previous != null) {
+            if (nowMs - previous < SUMMARY_LOG_INTERVAL_MS) {
+                return;
+            }
+            if (!lastSummaryLogAt.replace(key, previous, nowMs)) {
+                return;
+            }
         }
-        lastSummaryLogAt = nowMs;
         try {
             // 按行写：每行带独立时间戳前缀，日志页不会把多行揉成一条
             for (String line : summaryText(uid, enabledTasks, nowMs).split("\n")) {
@@ -392,7 +400,7 @@ public final class TaskCycleTracker {
     /** 供单元测试重置节流时间戳。 */
     static void resetForTest() {
         synchronized (TaskCycleTracker.class) {
-            lastSummaryLogAt = 0L;
+            lastSummaryLogAt.clear();
         }
     }
 }
