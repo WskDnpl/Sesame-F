@@ -102,7 +102,9 @@ public class EnergyWaitingManager {
                 }
                 if (existing != null && !existing.isCancelled() && existing.getProduceTime() != produceTime && !existing.isSelf()) {
                     if (shouldSkipWaitingDueToProtection(userHomeObj, produceTime, currentShieldEndTime, currentBombEndTime)) {
-                        removeTaskRecord(taskId, produceTime);
+                        // 成熟时间已变化，磁盘中保存的仍可能是旧 produceTime；
+                        // 此处按 taskId 清除旧快照，避免重启后恢复已取消的蹲点。
+                        removeTaskRecord(taskId, 0L);
                         cancelRunningTask(taskId);
                         waitingTasks.remove(taskId);
                         Log.record("取消蹲点[" + taskId + "]：保护罩未过期，无需更新");
