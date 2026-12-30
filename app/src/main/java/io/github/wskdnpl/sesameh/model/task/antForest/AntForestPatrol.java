@@ -69,6 +69,7 @@ public final class AntForestPatrol {
     private static BooleanModelField animalGroup;
     private static BooleanModelField monopolyAnimalEnergy;
     private static BooleanModelField monopolyDispatchAnimal;
+    private static BooleanModelField monopolyContinuousDispatch;
     private static BooleanModelField AutoMonopolyTaskList;
     private static SelectModelField MonopolyTaskList;
     private static ChoiceModelField animalDispatchRule;
@@ -106,6 +107,9 @@ public final class AntForestPatrol {
         modelFields.addField(monopolyAnimalEnergy = new BooleanModelField("monopolyAnimalEnergy", "动物伙伴 | 领取能量", false).setDependsOn("animalGroup"));
         modelFields.addField(monopolyDispatchAnimal = new BooleanModelField("monopolyDispatchAnimal", "动物伙伴 | 自动派遣", false).setDependsOn("animalGroup"));
         modelFields.addField(animalDispatchRule = new ChoiceModelField("animalDispatchRule", "动物伙伴 | 派遣规则", AnimalDispatchRule.SEQUENCE, AnimalDispatchRule.nickNames).setDependsOn("monopolyDispatchAnimal"));
+        modelFields.addField(monopolyContinuousDispatch = new BooleanModelField("monopolyContinuousDispatch", "新版动物伙伴 | 连续派遣", false)
+                .setDescription("在岗动物剩余巡护天数小于7天时自动续派同一只，保证不断档")
+                .setDependsOn("animalGroup"));
     }
 
     public interface AnimalDispatchRule {
@@ -1092,27 +1096,41 @@ public final class AntForestPatrol {
      * 「按默认顺序派遣」时新版取第一只，空了或派遣失败再回退旧版。
      */
     private static void dispatchAnimal(boolean canConsumeAnimalProp) {
-        if (!Boolean.TRUE.equals(monopolyDispatchAnimal.getValue())) {
+        boolean autoDispatch = Boolean.TRUE.equals(monopolyDispatchAnimal.getValue());
+        boolean continuous = Boolean.TRUE.equals(monopolyContinuousDispatch.getValue());
+        if (!autoDispatch && !continuous) {
             return;
         }
         Integer rule = animalDispatchRule.getValue();
         boolean byEnergy = rule != null && rule == AnimalDispatchRule.QUANTITY;
-        if (!canConsumeAnimalProp) {
-            Log.record("已经有动物伙伴在巡护森林");
-            return;
-        }
         JSONObject creature = null;
         try {
             JSONObject entry = new JSONObject(AntForestRpcCall.queryMonopolyEntryInfo());
             if (MessageUtil.checkResultCode(TAG, entry)) {
-                if (entry.optBoolean("usingMonopolyCreature")) {
-                    Log.record("新版动物伙伴🦩已有动物在巡护，保留当前伙伴");
+                JSONObject usingCreature = entry.optJSONObject("usingCreature");
+                if (entry.optBoolean("usingMonopolyCreature") || usingCreature != null) {
+                    if (continuous && tryContinuousMonopolyDispatch(usingCreature)) {
+                        return;
+                    }
+                    if (autoDispatch) {
+                        Log.record("新版动物伙伴🦩已有动物在巡护，保留当前伙伴");
+                    }
+                    return;
+                }
+                if (!autoDispatch) {
                     return;
                 }
                 creature = findMonopolyCreature(entry, byEnergy);
             }
         } catch (Throwable t) {
             Log.err(TAG, "queryMonopolyEntryInfo err:", t);
+        }
+        if (!autoDispatch) {
+            return;
+        }
+        if (!canConsumeAnimalProp) {
+            Log.record("已经有动物伙伴在巡护森林");
+            return;
         }
         if (!byEnergy) {
             if (creature != null && assignMonopolyCreature(creature)) {
@@ -1140,6 +1158,73 @@ public final class AntForestPatrol {
         }
     }
 
+    /**
+     * 新版动物伙伴连续派遣：在岗动物剩余巡护天数小于 7 天时续派同一只，保证不断档。
+     * <p>续派前先领取当前已产出能量（避免覆盖后丢失），已有动物在巡护时服务端会返回二次确认码，
+     * 这里自动带 {@code secondConfirm=true} 重发。
+     *
+     * @return 是否已处于续派流程（续派成功或已尝试，均不再走当日首次派遣）
+     */
+    private static boolean tryContinuousMonopolyDispatch(JSONObject usingCreature) {
+        if (!Boolean.TRUE.equals(monopolyContinuousDispatch.getValue()) || usingCreature == null) {
+            return false;
+        }
+        JSONObject rob = usingCreature.optJSONObject("robEnergyVO");
+        int remainDays = rob == null ? 0 : rob.optInt("robRemainDays", 0);
+        if (remainDays <= 0 || remainDays >= 7) {
+            return false;
+        }
+        String creatureCode = usingCreature.optString("creatureCode", "");
+        if (StringUtil.isEmpty(creatureCode)) {
+            return false;
+        }
+        String name = usingCreature.optString("creatureName", creatureCode);
+        // 续派会覆盖当前在岗伙伴：先收已产出的能量，即使「领取能量」开关关闭也不让能量白白丢失
+        collectMonopolyAnimalEnergy();
+        JSONObject assigned = assignMonopolyCreatureWithConfirm(creatureCode);
+        if (assigned == null) {
+            Log.record("新版动物伙伴🦩连续派遣失败[" + name + "]，保留当前伙伴");
+            return true;
+        }
+        JSONObject newCreature = assigned.optJSONObject("userCreatureVO");
+        JSONObject newRob = newCreature == null ? null : newCreature.optJSONObject("robEnergyVO");
+        int newRemainDays = newRob == null ? 0 : newRob.optInt("robRemainDays", 0);
+        Log.forest("新版伙伴🦩连续派遣[" + name + "]" + remainDays + "天→续至"
+                + (newRemainDays > 0 ? newRemainDays + "天" : "满期"));
+        return true;
+    }
+
+    /* 派遣 RPC：已有动物在巡护时服务端返回二次确认码，带 secondConfirm=true 重发；成功返回响应，失败返回 null */
+    private static JSONObject assignMonopolyCreatureWithConfirm(String creatureCode) {
+        try {
+            JSONObject jo = new JSONObject(AntForestRpcCall.assignMonopolyCreature(creatureCode, false));
+            if (isMonopolyCreatureSuccess(jo)) {
+                return jo;
+            }
+            if ("MONOPOLY_CREATURE_USE_CONFIRM".equals(jo.optString("resultCode"))) {
+                jo = new JSONObject(AntForestRpcCall.assignMonopolyCreature(creatureCode, true));
+                if (isMonopolyCreatureSuccess(jo)) {
+                    return jo;
+                }
+            }
+            MessageUtil.checkResultCode(TAG, jo);
+        } catch (Throwable t) {
+            Log.err(TAG, "assignMonopolyCreatureWithConfirm err:", t);
+        }
+        return null;
+    }
+
+    private static boolean isMonopolyCreatureSuccess(JSONObject jo) {
+        if (jo == null) {
+            return false;
+        }
+        if (jo.optBoolean("success")) {
+            return true;
+        }
+        String resultCode = jo.optString("resultCode");
+        return "SUCCESS".equalsIgnoreCase(resultCode) || "100".equals(resultCode) || "100000000".equals(resultCode);
+    }
+
     /* 新版动物候选：默认顺序取第一只，按最多能量取 initialRobEnergy 最高（字段缺失时退回第一只） */
     private static JSONObject findMonopolyCreature(JSONObject entry, boolean byEnergy) {
         JSONArray creatureList = entry.optJSONArray("creatureList");
@@ -1148,7 +1233,6 @@ public final class AntForestPatrol {
             return null;
         }
         List<JSONObject> candidates = new ArrayList<>();
-        boolean allHasEnergy = true;
         for (int i = 0; i < creatureList.length(); i++) {
             if (ForestRequestGate.isStopped()) {
                 break;
@@ -1158,27 +1242,50 @@ public final class AntForestPatrol {
                 continue;
             }
             candidates.add(creature);
-            if (creature.isNull("initialRobEnergy")) {
-                allHasEnergy = false;
-            }
         }
         if (candidates.isEmpty()) {
             Log.record("新版动物伙伴🦩当前没有可派遣的动物");
             return null;
         }
-        if (!byEnergy || !allHasEnergy) {
-            return candidates.get(0);
-        }
         JSONObject selected = candidates.get(0);
+        if (!byEnergy) {
+            return selected;
+        }
+        int bestEnergy = monopolyCreatureEnergy(selected);
         for (JSONObject candidate : candidates) {
             if (ForestRequestGate.isStopped()) {
                 break;
             }
-            if (candidate.optInt("initialRobEnergy") > selected.optInt("initialRobEnergy")) {
+            int energy = monopolyCreatureEnergy(candidate);
+            if (energy > bestEnergy) {
                 selected = candidate;
+                bestEnergy = energy;
             }
         }
         return selected;
+    }
+
+    /**
+     * 动物满额收能量上限：优先读等级固定值 displayInfo.lv{level}.levelRobEnergy（不受巡护天数衰减影响），
+     * 缺失时退回 initialRobEnergy，再退回每日上限 dailyMaxRobEnergy。
+     */
+    private static int monopolyCreatureEnergy(JSONObject creature) {
+        if (creature == null) {
+            return 0;
+        }
+        int level = creature.optInt("level", 0);
+        JSONObject displayInfo = creature.optJSONObject("displayInfo");
+        JSONObject levelInfo = level > 0 && displayInfo != null ? displayInfo.optJSONObject("lv" + level) : null;
+        int energy = levelInfo == null ? 0 : levelInfo.optInt("levelRobEnergy", 0);
+        if (energy > 0) {
+            return energy;
+        }
+        energy = creature.optInt("initialRobEnergy", 0);
+        if (energy > 0) {
+            return energy;
+        }
+        JSONObject rob = creature.optJSONObject("robEnergyVO");
+        return rob == null ? 0 : rob.optInt("dailyMaxRobEnergy", 0);
     }
 
     /* 派遣指定动物，返回是否派遣成功 */

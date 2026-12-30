@@ -64,14 +64,14 @@ final class AntForestMall {
     }
 
     /**
-     * 商店里「限时折扣」商品的 skuId 列表，按名称排序保证开抢顺序稳定。
-     * <p>不再让用户手勾秒杀清单：勾选 12 点秒杀即表示只抢折扣款，原价商品一律不碰。
+     * 商店里「秒杀价」商品的 skuId 列表，按名称排序保证开抢顺序稳定。
+     * <p>只抢带明确秒杀价信号的商品（msPrice / 秒杀价），限时折扣、划线价商品与原价商品一律不碰。
      */
     static List<String> discountedSkuIds() {
         List<String> out = new ArrayList<>();
         for (Map.Entry<String, JSONObject> entry : skuInfo.entrySet()) {
             JSONObject sku = entry.getValue();
-            if (sku != null && isLimitedDiscount(sku)) {
+            if (sku != null && isSecKillPrice(sku)) {
                 out.add(entry.getKey());
             }
         }
@@ -86,18 +86,51 @@ final class AntForestMall {
     }
 
     /**
-     * 是否限时折扣商品：认秒杀价标签（msPrice / 秒杀价）、划线价（underlinePrice），
-     * 以及名称里的「秒杀 / 限时 / 折扣 / N 折」字样。识别不到折扣信号就一律不抢。
+     * 是否带秒杀价商品：只认秒杀价信号（{@code msPrice} / {@code seckillPrice} / 文本「秒杀价」，
+     * 或名称含「秒杀」）。限时折扣（限时/折扣/划线价）与普通折扣商品一律排除，避免 12 点整点
+     * 抢到并非限量秒杀的商品。
      */
-    private static boolean isLimitedDiscount(JSONObject sku) {
-        String text = sku.toString();
-        if (text.contains("msPrice") || text.contains("秒杀价") || text.contains("underlinePrice")
-                || text.contains("discountPrice") || text.contains("discountRate")) {
+    static boolean isSecKillPrice(JSONObject sku) {
+        if (sku == null) {
+            return false;
+        }
+        if (containsSecKillSignal(sku)) {
             return true;
         }
-        String name = sku.optString("skuName");
-        return name.contains("秒杀") || name.contains("限时") || name.contains("折扣")
-                || name.contains("折购") || name.contains("折");
+        String name = sku.optString("skuName", "");
+        return name.contains("秒杀") && !name.contains("限时");
+    }
+
+    private static boolean containsSecKillSignal(Object node) {
+        if (node instanceof JSONObject) {
+            JSONObject obj = (JSONObject) node;
+            java.util.Iterator<String> keys = obj.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                String lower = key.toLowerCase(java.util.Locale.ROOT);
+                if (lower.contains("seckill") || lower.contains("msp") || lower.contains("spikeprice")
+                        || lower.contains("rushprice") || lower.contains("flashprice")) {
+                    Object value = obj.opt(key);
+                    if (value != null && !JSONObject.NULL.equals(value) && !"".equals(value)) {
+                        return true;
+                    }
+                }
+                if (containsSecKillSignal(obj.opt(key))) {
+                    return true;
+                }
+            }
+        } else if (node instanceof JSONArray) {
+            JSONArray arr = (JSONArray) node;
+            for (int i = 0; i < arr.length(); i++) {
+                if (containsSecKillSignal(arr.opt(i))) {
+                    return true;
+                }
+            }
+        } else if (node instanceof String) {
+            String text = (String) node;
+            return text.contains("秒杀价") || text.contains("msPrice");
+        }
+        return false;
     }
 
     /**

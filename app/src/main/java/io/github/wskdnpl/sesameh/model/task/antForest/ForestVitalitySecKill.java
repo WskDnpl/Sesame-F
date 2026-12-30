@@ -38,8 +38,8 @@ import io.github.wskdnpl.sesameh.util.Status;
  *   <li>调度：整点前 60 秒校时（{@code queryHomePage.now}），整点前 20 秒预热并强刷商品清单，
  *       整点前 5 秒焐热通道，整点起按 0/150/300/500/800/1200/1800/2500/4000/7000ms 连打，
  *       之后 30/60/120/180/300 秒补抢，窗口 5 分钟；</li>
- *   <li>候选：自动取商店里带折扣信号的商品（秒杀价/划线价/名称含秒杀·限时·折扣），
- *       原价商品一律不抢；识别不到折扣商品时整点不发起任何兑换；</li>
+ *   <li>候选：自动取商店里带秒杀价信号的商品（msPrice / 秒杀价 / 名称含秒杀），
+ *       限时折扣、划线价与原价商品一律不抢；识别不到秒杀价商品时整点不发起任何兑换；</li>
  *   <li>门控：零等待节拍（{@code sleep()} 不等待）、单轮 250 次、同 SKU 最多 20 枪、
  *       每日预算占用 {@code forest.mall}（活力值商店分类）、风控立即停本整点；</li>
  *   <li>结果：成功写当日已兑次数；已抢光/已下架/达上限/活力值不足当日不再抢；
@@ -323,7 +323,7 @@ public final class ForestVitalitySecKill {
         return list;
     }
 
-    /** 候选不再读用户勾选清单，直接取商店里带折扣信号的商品。 */
+    /** 候选不再读用户勾选清单，直接取商店里带秒杀价信号的商品。 */
     private static List<String> selectedSkus() {
         try {
             return AntForestMall.discountedSkuIds();
@@ -346,7 +346,7 @@ public final class ForestVitalitySecKill {
             List<String> selected = selectedSkus();
             if (selected.isEmpty()) {
                 emptyLogged = true;
-                Log.record("活力值秒杀[12点]预热：未发现限时折扣商品，整点不发起兑换"
+                Log.record("活力值秒杀[12点]预热：未发现秒杀价商品，整点不发起兑换"
                         + (refreshed ? "" : "（商品清单刷新失败，沿用旧缓存）"));
                 return;
             }

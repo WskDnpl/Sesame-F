@@ -16,6 +16,7 @@ import io.github.wskdnpl.sesameh.model.normal.base.BaseModel;
 import io.github.wskdnpl.sesameh.model.task.friend.FriendOperationBus;
 import io.github.wskdnpl.sesameh.rpc.RpcStats;
 import io.github.wskdnpl.sesameh.util.Log;
+import io.github.wskdnpl.sesameh.util.ModuleStats;
 import io.github.wskdnpl.sesameh.util.NotificationUtil;
 import io.github.wskdnpl.sesameh.util.RunGeneration;
 import io.github.wskdnpl.sesameh.util.StringUtil;
@@ -238,6 +239,8 @@ public abstract class ModelTask extends Model {
                 boolean unresolved = Log.isUnresolved();
                 TodayLedger.finish(ledgerEntry, ledgerState,
                         ledgerCostMs, ledgerReason, actions, unresolved);
+                // 当日累计：轮数、结果与净耗时（台账只留最近一轮，这里留全天）
+                ModuleStats.record(task.getName(), ledgerState, ledgerCostMs);
                 ledgerScope.close();
                 // 作废期间被静音的错误日志条数一并报告，避免真故障无声丢失
                 int dropped = Log.takeDroppedStaleLogCount();
@@ -283,6 +286,10 @@ public abstract class ModelTask extends Model {
                     }
                 } catch (Throwable ignored) {
                     // 统计失败绝不影响任务收尾
+                }
+                // 本轮最后一个模块收尾：写一行耗时 TOP 与失败/受限/风控合计，供整轮复盘
+                if (!isAnyTaskRunning() && roundDispatching.get() <= 0) {
+                    ModuleStats.logRoundSummary();
                 }
                 // 云备份：本轮任务全部跑完后自动补一次备份（内部会再等 90 秒确认真的空闲）
                 io.github.wskdnpl.sesameh.hook.ApplicationHook.scheduleCloudBackupAfterTasks();

@@ -29,6 +29,14 @@ public class ForestVitalitySecKillTest {
         }
     }
 
+    private static JSONObject sku(String json) {
+        try {
+            return new JSONObject(json);
+        } catch (org.json.JSONException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     private static long beijing(int hour, int minute, int second) {
         Calendar c = Calendar.getInstance(MemberClock.BUSINESS_TZ);
         c.set(2026, Calendar.JANUARY, 5, hour, minute, second);
@@ -163,5 +171,16 @@ public class ForestVitalitySecKillTest {
         Set<String> selected = new LinkedHashSet<>(Arrays.asList("b", " a ", "", null, "b", "a", "c"));
         assertEquals(Arrays.asList("b", "a", "c"), ForestVitalitySecKill.orderedSkus(selected));
         assertTrue(ForestVitalitySecKill.orderedSkus(null).isEmpty());
+    }
+
+    @Test
+    public void onlySecKillPriceItemsSelected() {
+        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"msPrice\":{\"amount\":10}}")));
+        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀皮肤\"}")));
+        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤D\",\"tag\":\"秒杀价\"}")));
+        org.junit.Assert.assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"限时皮肤\"}")));
+        org.junit.Assert.assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"限时秒杀皮肤\"}")));
+        org.junit.Assert.assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤B\",\"underlinePrice\":999}")));
+        org.junit.Assert.assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤C\",\"discountPrice\":500,\"discountRate\":0.5}")));
     }
 }

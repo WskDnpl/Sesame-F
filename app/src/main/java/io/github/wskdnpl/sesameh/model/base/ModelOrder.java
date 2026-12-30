@@ -5,11 +5,9 @@ import java.util.List;
 
 import io.github.wskdnpl.sesameh.data.Model;
 import io.github.wskdnpl.sesameh.model.extensions.ExtensionsHandle;
-import io.github.wskdnpl.sesameh.model.normal.answerAI.AnswerAI;
 import io.github.wskdnpl.sesameh.model.normal.base.BaseModel;
 import io.github.wskdnpl.sesameh.model.task.ancientTree.AncientTree;
 import io.github.wskdnpl.sesameh.model.task.antAnimalGuess.AntAnimalGuess;
-import io.github.wskdnpl.sesameh.model.task.antBookRead.AntBookRead;
 import io.github.wskdnpl.sesameh.model.task.antDodo.AntDodo;
 import io.github.wskdnpl.sesameh.model.task.antFarm.AntFarm;
 import io.github.wskdnpl.sesameh.model.task.antForest.AntForestV2;
@@ -32,11 +30,14 @@ import io.github.wskdnpl.sesameh.model.task.manual.ManualTaskModel;
 import io.github.wskdnpl.sesameh.model.task.other.OtherTask;
 import io.github.wskdnpl.sesameh.model.task.friendManage.FriendManage;
 import io.github.wskdnpl.sesameh.model.task.plantingFlowers.PlantingFlowers;
+import io.github.wskdnpl.sesameh.model.task.sesameTree.SesameTree;
 import io.github.wskdnpl.sesameh.model.task.promoprodRewards.PromoprodRewards;
 import io.github.wskdnpl.sesameh.model.task.protectEcology.ProtectEcology;
 import io.github.wskdnpl.sesameh.model.task.sesameDog.SesameDog;
 import io.github.wskdnpl.sesameh.model.task.sesameSports.SesameSports;
 import io.github.wskdnpl.sesameh.model.task.videoRewards.VideoRewards;
+import io.github.wskdnpl.sesameh.model.task.antBookRead.AntBookRead;
+import io.github.wskdnpl.sesameh.model.normal.answerAI.AnswerAI;
 import lombok.Getter;
 
 public class ModelOrder {
@@ -76,6 +77,7 @@ public class ModelOrder {
         clazzList.add(LocalTheme.class);
         clazzList.add(LuckCardStatus.class);
         clazzList.add(PromoprodRewards.class);
+        clazzList.add(SesameTree.class);
         // OmegakoiTown 为 GR 上游遗留的未完工模块，无配置开关且状态键冲突，
         // 保持休眠不注册（见 docs/融合说明与冲突解决.md §2.6）。源码保留可编译，需要时再启用。
         clazzList.add(AnswerAI.class);

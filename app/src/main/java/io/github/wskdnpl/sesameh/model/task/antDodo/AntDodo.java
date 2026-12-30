@@ -18,6 +18,7 @@ import io.github.wskdnpl.sesameh.entity.AlipayAntDodoTaskList;
 import io.github.wskdnpl.sesameh.entity.AlipayUser;
 import io.github.wskdnpl.sesameh.entity.CustomOption;
 import io.github.wskdnpl.sesameh.model.base.TaskCommon;
+import io.github.wskdnpl.sesameh.model.base.TaskRateLimiter;
 import io.github.wskdnpl.sesameh.model.base.TaskAlternative;
 import io.github.wskdnpl.sesameh.model.task.TaskRewardPolicy;
 import io.github.wskdnpl.sesameh.model.task.antFarm.AntFarm.TaskStatus;
@@ -381,10 +382,14 @@ public class AntDodo extends ModelTask {
             }
             if (!jo.optBoolean("success", false) && jo.optBoolean("retryable", false)) {
                 Log.i(TAG, "图鉴分页查询[" + pageStart + "]系统异常，第" + attempt + "次重试");
+                // 失败退避：同接口连续系统异常时按 1.5s 起翻倍放慢，成功后复位
+                TaskRateLimiter.reportFailure("AntDodo.queryBookList", 1500L);
                 DodoRequestGate.pause(1500L * attempt);
+                TaskRateLimiter.await("AntDodo.queryBookList", 1500L);
                 res = AntDodoRpcCall.queryBookList(pageSize, pageStart);
                 continue;
             }
+            TaskRateLimiter.reportSuccess("AntDodo.queryBookList");
             break;
         }
         return res;
