@@ -82,7 +82,11 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew test --no-daemon
+          # Hosted runners have enough RAM for larger compiler heaps; the Kotlin
+          # daemon's 1 GiB default was insufficient for the coexist debug variant.
+          ./gradlew test --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs=-Xmx2g
 
       - name: Build and sign Release
         env:
