@@ -67,7 +67,6 @@ public final class MiniProgramHook {
             "/assets/", "/res/", "/static/", "/textures/", "/audio/"
     };
 
-    /** 已 hook 过的类名（跨 loadClass 多次回调去重） */
     /** 按 Class 对象身份去重，避免不同 ClassLoader 的同名类互相屏蔽。 */
     private static final Set<Class<?>> deferredHookedClasses =
             Collections.synchronizedSet(new HashSet<Class<?>>());
@@ -170,9 +169,6 @@ public final class MiniProgramHook {
     }
 
     private static void tryHookMiniNetworkClass(String className) {
-        if (deferredHookedClasses.contains(className)) {
-            return;
-        }
         try {
             Class<?> clazz = XHelpers.findClassIfExists(className, sClassLoader);
             if (clazz != null) {

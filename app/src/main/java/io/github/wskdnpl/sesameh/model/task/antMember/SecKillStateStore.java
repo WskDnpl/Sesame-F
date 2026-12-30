@@ -12,7 +12,7 @@ import java.util.Set;
  * 由调用方写入配置文件 / SharedPreferences（本类只处理纯数据，不碰 Android / IO）。
  *
  * <p>格式（管道分隔，避免引入 JSON 依赖）：
- * {@code hour|offsetMs|known|syncedAt|id1,id2,...}
+ * {@code dayKey|hour|offsetMs|known|syncedAt|id1,id2,...}；读取旧版五字段格式时丢弃无货 ID
  */
 public final class SecKillStateStore {
 
