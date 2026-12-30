@@ -1914,6 +1914,7 @@ internal fun SesameTreePeriodCardsSection(
                     glassOutline = true
                 )
             }
+            SesameTreeSectionDivider(palette)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CountCard(
                     modifier = Modifier.weight(1f),
@@ -1940,6 +1941,18 @@ internal fun SesameTreePeriodCardsSection(
             }
         }
     }
+}
+
+/** 默认首页数据区内的分隔线：左右两端各留白，不贴到色块边缘。 */
+@Composable
+internal fun SesameTreeSectionDivider(palette: ThemePalette) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .height(1.dp)
+            .background(palette.divider)
+    )
 }
 
 /** 供默认主题首页复用的「芝麻树」账号统计卡片（含范围切换、趋势图与底部四项汇总）。 */

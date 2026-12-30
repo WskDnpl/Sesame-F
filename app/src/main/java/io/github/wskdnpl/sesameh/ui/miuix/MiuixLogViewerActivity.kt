@@ -1628,8 +1628,9 @@ private fun splitLogLine(body: String, tag: String?, showIcon: Boolean = true): 
 /**
  * 参照 GR 的记录页：`时间 · 模块名 图标 正文`。
  *
- * <p>整行一个 Text、同一字号：时间用等宽数字（tnum），毫秒位不会左右跳；
- * 模块名补到固定四列，图标与正文因此落在同一竖列；正文折行后回到行首，整行宽度都能用上。
+ * <p>时间 + 圆点作为独立前缀，模块名、图标与正文排在右侧；同一字号、时间用等宽数字（tnum），
+ * 毫秒位不会左右跳。模块名补到固定四列，图标与正文因此落在同一竖列；正文折行后与圆点后的
+ * 第一个字齐平，形成悬挂缩进。
  * 级别只由分隔圆点的颜色表达，时间与正文始终保持正常文字色，不做整片飘红。
  */
 @Composable
@@ -1646,7 +1647,7 @@ fun LogTimelineRow(entry: LogEntry, showIcon: Boolean = true) {
     // 详细模式：给术语补一句白话说明，省得看不懂「熔断/无响应」到底是不是故障
     val verbose = AppConfig.INSTANCE.logVerboseDetail ?: true
     val note = remember(entry.body, verbose) { if (verbose) logVerboseNote(parts.text) else "" }
-    val line = remember(entry.body, entry.tag, dotColor, timeColor, bodyColor, showIcon, note) {
+    val prefix = remember(entry.time, dotColor, timeColor) {
         buildAnnotatedString {
             withStyle(SpanStyle(color = timeColor, fontFeatureSettings = "tnum")) {
                 append(entry.time ?: "")
@@ -1661,6 +1662,10 @@ fun LogTimelineRow(entry: LogEntry, showIcon: Boolean = true) {
                 append('·')
             }
             append(' ')
+        }
+    }
+    val line = remember(parts, bodyColor, showIcon, note) {
+        buildAnnotatedString {
             // 模块名一律占满四列：四字名不加空格直接接图标，短名才补，图标列因此不会左右晃
             val title = parts.title
             if (title != null) {
@@ -1687,14 +1692,28 @@ fun LogTimelineRow(entry: LogEntry, showIcon: Boolean = true) {
             }
         }
     }
-    Text(
-        text = line,
-        // 行间距交给 lineHeight，这里只留 1dp 视觉分隔，右侧不再额外留白
+    // 前缀与正文分开排版：正文换行后回到自己的左边线，与圆点后的第一个字齐平
+    Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-        fontSize = LOG_TEXT_SIZE,
-        lineHeight = LOG_TEXT_LINE,
-        color = bodyColor
-    )
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = prefix,
+            modifier = Modifier.alignByBaseline(),
+            fontSize = LOG_TEXT_SIZE,
+            lineHeight = LOG_TEXT_LINE,
+            softWrap = false,
+            maxLines = 1,
+            color = bodyColor
+        )
+        Text(
+            text = line,
+            modifier = Modifier.weight(1f).alignByBaseline(),
+            fontSize = LOG_TEXT_SIZE,
+            lineHeight = LOG_TEXT_LINE,
+            color = bodyColor
+        )
+    }
 }
 
 /** 单条日志卡片沿用统一时间轴格式。 */

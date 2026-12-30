@@ -1110,7 +1110,7 @@ fun HomeTab(activity: MiuixMainActivity, onContentBottom: (Float) -> Unit = {}) 
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 版本和 API 共用同一左边线，不随右侧图标有无而偏移。
+                // 版本号、API 与运行环境共用「芝麻粒-H」同一条左边线
                 Column {
                     Text(
                         text = "$version (${io.github.wskdnpl.sesameh.BuildConfig.VERSION_CODE})",
@@ -1122,24 +1122,21 @@ fun HomeTab(activity: MiuixMainActivity, onContentBottom: (Float) -> Unit = {}) 
                         style = MiuixTheme.textStyles.body2,
                         color = statusText
                     )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "运行环境 ›",
                         style = MiuixTheme.textStyles.body2,
                         color = statusText,
                         modifier = Modifier.clickable { showEnvironment = true }
                     )
-                    if (activated) {
-                        Spacer(Modifier.width(8.dp))
-                        Image(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            alignment = Alignment.Center,
-                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(statusIcon)
-                        )
-                    }
+                }
+                if (activated) {
+                    Image(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        alignment = Alignment.Center,
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(statusIcon)
+                    )
                 }
             }
         }

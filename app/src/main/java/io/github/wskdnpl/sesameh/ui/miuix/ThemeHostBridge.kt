@@ -9,6 +9,7 @@ import io.github.wskdnpl.sesameh.ui.theme.SesameTreeAccountStatsSection
 import io.github.wskdnpl.sesameh.ui.theme.SesameTreeEnvironmentDialog
 import io.github.wskdnpl.sesameh.ui.theme.SesameTreeFooterMetricsSection
 import io.github.wskdnpl.sesameh.ui.theme.SesameTreePeriodCardsSection
+import io.github.wskdnpl.sesameh.ui.theme.SesameTreeSectionDivider
 import io.github.wskdnpl.sesameh.ui.theme.accentThemePalette
 import io.github.wskdnpl.sesameh.ui.theme.defaultThemePalette
 import io.github.wskdnpl.sesameh.ui.theme.emptyIllustratedPage
@@ -571,7 +572,11 @@ fun DefaultHomeSesameTreeCards(
         ?: emptyIllustratedPage("暂无数据")
 
     Spacer(Modifier.height(4.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // 「账号统计」左边线与顶部横幅内的「芝麻粒-H」对齐：页面已有 16dp 左右边距，这里再补横幅内边距
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
             text = "账号统计",
             style = MiuixTheme.textStyles.headline1,
@@ -601,6 +606,8 @@ fun DefaultHomeSesameTreeCards(
             .padding(12.dp)
     ) {
         SesameTreePeriodCardsSection(page = currentPage, palette = accountPalette)
+        Spacer(Modifier.height(6.dp))
+        SesameTreeSectionDivider(accountPalette)
         Spacer(Modifier.height(6.dp))
         SesameTreeFooterMetricsSection(state = state, page = currentPage, palette = accountPalette)
     }
