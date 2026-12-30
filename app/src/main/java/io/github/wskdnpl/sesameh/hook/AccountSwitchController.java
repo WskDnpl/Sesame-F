@@ -258,7 +258,7 @@ public final class AccountSwitchController {
      * 的 finally 清掉，跨账号执行结束时顺手把它清掉，
      * 别的流程还在跑却以为没人在切号，账号就会来回横跳。
      */
-    private static volatile boolean releaseCrossAccountBusy(seq);
+    private static volatile boolean crossAccountBusy = false;
     /**
      * 跨账号执行的代际号：每次发起 +1。
      * <p>
