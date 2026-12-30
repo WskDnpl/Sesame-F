@@ -88,7 +88,8 @@ public final class AntForestPatrol {
      *  │  └ 新版保护地 | 自动兑换证书
      *  └ 动物伙伴
      *     ├ 动物伙伴 | 领取能量
-     *     └ 动物伙伴 | 自动派遣 → 派遣规则
+     *     ├ 动物伙伴 | 自动派遣 → 派遣规则
+     *     └ 动物伙伴 | 连续派遣
      * </pre>
      * 父级默认开启：子项本身默认关闭，所以升级后既不会隐藏老用户的已有配置，也不会凭空多做事。
      */
@@ -107,7 +108,7 @@ public final class AntForestPatrol {
         modelFields.addField(monopolyAnimalEnergy = new BooleanModelField("monopolyAnimalEnergy", "动物伙伴 | 领取能量", false).setDependsOn("animalGroup"));
         modelFields.addField(monopolyDispatchAnimal = new BooleanModelField("monopolyDispatchAnimal", "动物伙伴 | 自动派遣", false).setDependsOn("animalGroup"));
         modelFields.addField(animalDispatchRule = new ChoiceModelField("animalDispatchRule", "动物伙伴 | 派遣规则", AnimalDispatchRule.SEQUENCE, AnimalDispatchRule.nickNames).setDependsOn("monopolyDispatchAnimal"));
-        modelFields.addField(monopolyContinuousDispatch = new BooleanModelField("monopolyContinuousDispatch", "新版动物伙伴 | 连续派遣", false)
+        modelFields.addField(monopolyContinuousDispatch = new BooleanModelField("monopolyContinuousDispatch", "动物伙伴 | 连续派遣", false)
                 .setDescription("在岗动物剩余巡护天数小于7天时自动续派同一只，保证不断档")
                 .setDependsOn("animalGroup"));
     }

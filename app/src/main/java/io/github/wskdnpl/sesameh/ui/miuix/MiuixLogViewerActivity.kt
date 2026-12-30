@@ -128,7 +128,6 @@ enum class LogType(val displayName: String) {
     GOLDENBEANS("金豆记录"),
     OTHER("其他记录"),
     INFO("信息记录"),
-    SUMMARY("任务汇总"),
     DEBUG("抓包记录"),
     ERROR("异常日志"),
     RUNTIME("运行日志"),
@@ -150,7 +149,6 @@ enum class LogType(val displayName: String) {
             FARM -> "farm"
             OTHER -> "other"
             INFO -> "info"
-            SUMMARY -> "summary"
             DEBUG -> "debug"
             ERROR -> "error"
             RUNTIME -> "runtime"
@@ -191,7 +189,6 @@ enum class LogTab(val label: String, val types: List<LogType>) {
     OTHER("其他", listOf(LogType.OTHER)),
     FRIEND("好友", listOf(LogType.MODULE_FRIEND)),
     INFO("信息", listOf(LogType.INFO)),
-    SUMMARY("汇总", listOf(LogType.SUMMARY)),
     DEBUG("抓包", listOf(LogType.DEBUG)),
     ERROR("异常", listOf(LogType.ERROR)),
     RUNTIME("运行", listOf(LogType.RUNTIME));
@@ -205,7 +202,6 @@ enum class LogTab(val label: String, val types: List<LogType>) {
             FARM -> AppConfig.INSTANCE.enableFarmLog ?: true
             OTHER -> AppConfig.INSTANCE.enableOtherLog ?: true
             INFO -> AppConfig.INSTANCE.enableInfoLog ?: true
-            SUMMARY -> AppConfig.INSTANCE.enableSummaryLog ?: true
             DEBUG -> (AppConfig.INSTANCE.enableDebugLog ?: false) ||
                     (AppConfig.INSTANCE.gameAutoCapture ?: true)
             ERROR -> AppConfig.INSTANCE.enableViewErrorLog ?: true

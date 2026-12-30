@@ -11,7 +11,6 @@ import java.util.Set;
 import io.github.wskdnpl.sesameh.data.modelFieldExt.EmptyModelField;
 import io.github.wskdnpl.sesameh.data.modelFieldExt.SelectAndCountModelField;
 import io.github.wskdnpl.sesameh.data.modelFieldExt.SelectModelField;
-import io.github.wskdnpl.sesameh.data.task.TaskCycleTracker;
 import io.github.wskdnpl.sesameh.entity.AlipayAntMemberAdTaskList;
 import io.github.wskdnpl.sesameh.entity.AlipayAntMemberTaskList;
 import io.github.wskdnpl.sesameh.entity.AlipayrpcRequest;
@@ -39,27 +38,6 @@ public class BaseModel extends Model {
     private static final BooleanModelField stayAwake = new BooleanModelField("stayAwake", "保持唤醒", true);
     @Getter
     private static final IntegerModelField.MultiplyIntegerModelField checkInterval = new IntegerModelField.MultiplyIntegerModelField("checkInterval", "执行间隔(分钟)", 50, 1, 12 * 60, 60_000);
-    /** 任务周期执行：首次全部跑一遍，之后按设定小时数才再次全跑，避免重启支付宝就全部重跑 */
-    @Getter
-    private static final BooleanModelField taskCycleEnabled = new BooleanModelField("taskCycleEnabled", "任务周期执行", true)
-            .setDescription("首次运行全部任务；之后距上次完整执行达到设定时间才再全跑，每日0点重置周期，手动执行全部后重新起算");
-    /** 任务完整执行的周期间隔（小时），默认 6 小时，可自定义 1-168 小时 */
-    @Getter
-    private static final IntegerModelField taskCycleHours = new IntegerModelField("taskCycleHours", "任务周期(小时)", 6, 1, 168)
-            .setDescription("默认 6 小时执行一次全部任务，可自定义 1-168 小时；每日0点重置周期")
-            .setDependsOn("taskCycleEnabled");
-    /** 免周期限制任务：这些任务每轮都执行，不受 6 小时间隔约束（默认包含「森林」收能量） */
-    @Getter
-    private static final SelectModelField taskCycleExempt = new SelectModelField(
-            "taskCycleExempt", "免周期限制任务",
-            new LinkedHashSet<>(TaskCycleTracker.defaultExemptTasks()),
-            TaskCycleTracker::taskOptions)
-            .setDescription("勾选的任务每轮都会执行（如森林收取能量），不受周期间隔限制")
-            .setDependsOn("taskCycleEnabled");
-    /** 只读展示项：上次运行时间与今日运行概况，由基础配置页渲染实际运行记录 */
-    @Getter
-    private static final EmptyModelField taskCycleLastRun = new EmptyModelField("taskCycleLastRun", "上次运行")
-            .setDescription("读取任务周期台账中的上次运行时间");
     @Getter
     private static final ListModelField.ListJoinCommaToStringModelField execAtTimeList = new ListModelField.ListJoinCommaToStringModelField("execAtTimeList", "定时执行(关闭:-1)", ListUtil.newArrayList("065530", "2359", "24"));
     @Getter
@@ -139,10 +117,6 @@ public class BaseModel extends Model {
         ModelFields modelFields = new ModelFields();
         modelFields.addField(stayAwake);
         modelFields.addField(checkInterval);
-        modelFields.addField(taskCycleEnabled);
-        modelFields.addField(taskCycleHours);
-        modelFields.addField(taskCycleExempt);
-        modelFields.addField(taskCycleLastRun);
         modelFields.addField(execAtTimeList);
         modelFields.addField(wakenAtTimeList);
         modelFields.addField(energyTime);

@@ -1350,18 +1350,6 @@ fun LogRecordSettings(
             onReloadConfig()
             if (!it) clearLogAsync("info")
         }
-        var summary by remember { mutableStateOf(AppConfig.INSTANCE.enableSummaryLog ?: true) }
-        LogSwitchRow(
-            "任务汇总", summary,
-            onClick = { onOpenLog(LogType.SUMMARY) },
-            summary = "周期执行与今日运行/未运行/失败统计"
-        ) {
-            summary = it
-            AppConfig.INSTANCE.enableSummaryLog = it
-            saveAppConfigOrToast(context)
-            onReloadConfig()
-            if (!it) clearLogAsync("summary")
-        }
         var debug by remember { mutableStateOf(AppConfig.INSTANCE.enableDebugLog ?: false) }
         LogSwitchRow(
             "抓包记录", debug,

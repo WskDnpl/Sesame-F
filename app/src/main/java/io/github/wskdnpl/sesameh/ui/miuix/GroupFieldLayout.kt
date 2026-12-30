@@ -40,7 +40,7 @@ private val fieldCardSpecs: Map<String, List<FieldCardSpec>> = mapOf(
         card("6秒拼手速", "whackModeName", "earliestwhackMoleTime"),
         card("道具与能量雨", "collectProp", "useEnergyRainLimit"),
         card("保护地", "protectionGroup", "monopolyExchangeCert"),
-        card("动物伙伴", "animalGroup", "animalDispatchRule"),
+        card("动物伙伴", "animalGroup", "monopolyContinuousDispatch"),
         card("森林任务", "forestTaskGroup", "greenRent"),
         card("青春特权", "youthPrivilegeGroup", "youthPrivilegeDraw"),
         card("绿色行动与合种", "ecoLife", "loveteamWaterNum"),

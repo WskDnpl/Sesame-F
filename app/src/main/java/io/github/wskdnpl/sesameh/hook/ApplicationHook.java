@@ -4070,8 +4070,7 @@ public class ApplicationHook {
                     ModelTask.stopAllTask();
                     // 同分组分支：先打提示，避免被森林的同步执行挡在后面
                     Log.record("开始执行全部任务");
-                    // 手动点「执行全部」不受周期节流限制
-                    ModelTask.startAllTask(false, true);
+                    ModelTask.startAllTask(false);
                 } else {
                     ModelTask.stopAllTask();
                     // 先打"开始"再启动：森林 isSync=true 会同步阻塞到跑完，放在后面会晚很久才出现
