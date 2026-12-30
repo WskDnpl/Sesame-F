@@ -8,6 +8,7 @@ import android.os.PowerManager;
 import io.github.wskdnpl.sesameh.data.AppConfig;
 import io.github.wskdnpl.sesameh.util.CloudBackupManager;
 import io.github.wskdnpl.sesameh.util.CloudBackupScheduler;
+import io.github.wskdnpl.sesameh.util.LivenessCheck;
 import io.github.wskdnpl.sesameh.util.Log;
 
 /**
@@ -34,6 +35,8 @@ public final class CloudBackupReceiver extends BroadcastReceiver {
                 CloudBackupScheduler.reschedule(app);
                 // 秒杀唤醒同样随重启丢失：按上次保存的时间点补排，否则整点没有任何人拉起宿主
                 SecKillWake.INSTANCE.rescheduleSaved(app);
+                // 存活巡检闹钟也不跨重启保留，开机后恢复 15 分钟巡检
+                LivenessCheck.schedule(app);
                 return;
             case CloudBackupManager.ACTION_DAILY:
                 if (!verify(app, intent, true)) {
