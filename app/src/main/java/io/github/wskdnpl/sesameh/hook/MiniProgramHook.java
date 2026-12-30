@@ -252,15 +252,9 @@ public final class MiniProgramHook {
      * hookMiniNetworkClass 中装好；此处防止 loadClass 监听漏回调）。
      */
     private static void ensureAsyncRequestHook(ClassLoader loader) {
-        if (deferredHookedClasses.contains(ASYNC_REQUEST_HANDLER_CLASS)) {
-            return;
-        }
         try {
             Class<?> clazz = Class.forName(ASYNC_REQUEST_HANDLER_CLASS, false, loader);
-            if (!deferredHookedClasses.add(ASYNC_REQUEST_HANDLER_CLASS)) {
-                return;
-            }
-            installAsyncRequestHookOnClass(clazz);
+            hookMiniNetworkClass(clazz);
         } catch (Throwable ignored) {
             // 类尚未加载：loadClass 监听命中后会安装，这里不打日志避免噪音
         }
@@ -271,8 +265,8 @@ public final class MiniProgramHook {
      * AsyncRequestHandler.processAsyncRequest(ApiContext,App,Page,RequestModel,ParamsModel,...,String,...)
      * paramsJson 在到达此处前已被拆进 RequestModel/ParamsModel 的字段，故递归收集模型中的字符串。
      */
-    private static void installAsyncRequestHookOnClass(Class<?> clazz) {
-        hookAllMethodsByName(clazz, "processAsyncRequest", new XC_MethodHook() {
+    private static int installAsyncRequestHookOnClass(Class<?> clazz) {
+        int hooked = hookAllMethodsByName(clazz, "processAsyncRequest", new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam p) {
                 try {
@@ -282,8 +276,10 @@ public final class MiniProgramHook {
             }
         });
         if (miniDebugEnabled()) {
-            Log.debug("小程序抓包hook已安装: AsyncRequestHandler.processAsyncRequest 进程=" + sProcessName);
+            Log.debug("小程序抓包hook安装结果: AsyncRequestHandler.processAsyncRequest 方法数=" + hooked
+                    + " 进程=" + sProcessName);
         }
+        return hooked;
     }
 
     /** 从 processAsyncRequest 的模型参数中提取游戏请求（先找完整 paramsJson，再按 url/body 拼装） */
@@ -595,7 +591,7 @@ public final class MiniProgramHook {
             }
             try {
                 if (MINI_RESP_CLASS.equals(name)) {
-                int hooked = hookMethodInHierarchy(clazz, "onHandleResponse", new XC_MethodHook() {
+                    int hooked = hookMethodInHierarchy(clazz, "onHandleResponse", new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam p) {
                         try {
@@ -604,13 +600,19 @@ public final class MiniProgramHook {
                         }
                     }
                 });
-                if (miniDebugEnabled()) {
-                    Log.debug("小程序抓包hook已安装: " + name + " onHandleResponse方法=" + hooked + " 进程=" + sProcessName);
-                }
+                    if (hooked <= 0) {
+                        throw new IllegalStateException("未找到可 Hook 的 onHandleResponse 方法");
+                    }
+                    if (miniDebugEnabled()) {
+                        Log.debug("小程序抓包hook已安装: " + name + " onHandleResponse方法=" + hooked + " 进程=" + sProcessName);
+                    }
                 } else {
-                    installAsyncRequestHookOnClass(clazz);
+                    int hooked = installAsyncRequestHookOnClass(clazz);
+                    if (hooked <= 0) {
+                        throw new IllegalStateException("未找到可 Hook 的 processAsyncRequest 方法");
+                    }
                 }
-                // 只有安装流程正常结束才登记；异常时允许后续类加载再次尝试。
+                // 至少一个目标方法实际挂载成功后才登记；否则允许后续类加载再次尝试。
                 deferredHookedClasses.add(clazz);
             } catch (Throwable t) {
                 if (miniDebugEnabled()) {
