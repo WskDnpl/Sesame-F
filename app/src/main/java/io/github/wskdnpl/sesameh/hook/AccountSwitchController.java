@@ -2189,8 +2189,9 @@ public final class AccountSwitchController {
      */
     private static int startCrossGroups(List<String> groupCodes) {
         int count = 0;
+        // 先统一停止旧账号遗留任务；同一账号的多个分组在本轮内不能互相 stop。
+        ModelTask.stopAllTask();
         if (groupCodes == null || groupCodes.isEmpty()) {
-            ModelTask.stopAllTask();
             Log.record("自动切号🔄️ 开始执行全部任务");
             // 切到新账号视为新的完整批次，不受旧账号周期节流限制
             ModelTask.startAllTask(false, true);
@@ -2200,7 +2201,6 @@ public final class AccountSwitchController {
             if (StringUtil.isEmpty(groupCode)) {
                 continue;
             }
-            ModelTask.stopAllTask();
             if (ModelGroup.BASE == ModelGroup.getByCode(groupCode)) {
                 Log.record("自动切号🔄️ 开始执行全部任务");
                 ModelTask.startAllTask(false, true);
