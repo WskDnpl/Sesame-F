@@ -13,10 +13,11 @@ public class SecKillStateStoreTest {
     @Test
     public void roundTrip() {
         LinkedHashSet<String> ids = new LinkedHashSet<>(Arrays.asList("A1", "B2", "C3"));
-        SecKillStateStore.State s = new SecKillStateStore.State(10, 3000L, true, 123456L, ids);
+        SecKillStateStore.State s = new SecKillStateStore.State(2026364, 10, 3000L, true, 123456L, ids);
         String text = SecKillStateStore.serialize(s);
         SecKillStateStore.State back = SecKillStateStore.deserialize(text);
         assertNotNull(back);
+        assertEquals(2026364, back.dayKey);
         assertEquals(10, back.hour);
         assertEquals(3000L, back.offsetMs);
         assertTrue(back.known);
@@ -27,7 +28,7 @@ public class SecKillStateStoreTest {
     @Test
     public void sanitizesDelimitersInIds() {
         LinkedHashSet<String> ids = new LinkedHashSet<>(Arrays.asList("X|Y", "A,B"));
-        String text = SecKillStateStore.serialize(new SecKillStateStore.State(20, 0, false, 0, ids));
+        String text = SecKillStateStore.serialize(new SecKillStateStore.State(2026364, 20, 0, false, 0, ids));
         // 分隔符被清理，反序列化不应串成更多字段
         SecKillStateStore.State back = SecKillStateStore.deserialize(text);
         assertNotNull(back);
@@ -46,10 +47,23 @@ public class SecKillStateStoreTest {
 
     @Test
     public void sameHourGuard() {
-        SecKillStateStore.State s = new SecKillStateStore.State(10, 0, false, 0, null);
-        assertTrue(SecKillStateStore.sameHour(s, 10));
-        assertFalse(SecKillStateStore.sameHour(s, 20));
-        assertFalse(SecKillStateStore.sameHour(null, 10));
+        SecKillStateStore.State s = new SecKillStateStore.State(2026364, 10, 0, false, 0, null);
+        assertTrue(SecKillStateStore.sameHour(s, 2026364, 10));
+        assertFalse(SecKillStateStore.sameHour(s, 2026365, 10));
+        assertFalse(SecKillStateStore.sameHour(s, 2026364, 20));
+        assertFalse(SecKillStateStore.sameHour(null, 2026364, 10));
+    }
+
+
+    @Test
+    public void legacyFormatRestoresClockButNotDeadIds() {
+        SecKillStateStore.State legacy = SecKillStateStore.deserialize("10|3000|1|123456|A1,B2");
+        assertNotNull(legacy);
+        assertEquals(-1, legacy.dayKey);
+        assertEquals(10, legacy.hour);
+        assertEquals(3000L, legacy.offsetMs);
+        assertTrue(legacy.known);
+        assertTrue(legacy.deadIds.isEmpty());
     }
 
     @Test

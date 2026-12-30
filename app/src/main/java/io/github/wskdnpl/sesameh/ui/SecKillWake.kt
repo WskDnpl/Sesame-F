@@ -138,7 +138,9 @@ object SecKillWake {
                 set(Calendar.MILLISECOND, 0)
             }
             var t = c.timeInMillis
-            if (t <= System.currentTimeMillis()) {
+            // 闹钟提前 LEAD_MS 触发；若目标时间已近到提前量落在过去，
+            // 必须跳到下一天，否则 receiver 重排时会再次选中同一目标并停止续排。
+            if (t - LEAD_MS <= System.currentTimeMillis()) {
                 c.add(Calendar.DAY_OF_YEAR, 1)
                 t = c.timeInMillis
             }

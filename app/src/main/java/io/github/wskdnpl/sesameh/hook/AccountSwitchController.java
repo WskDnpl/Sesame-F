@@ -139,6 +139,10 @@ public final class AccountSwitchController {
     private static final long ROUND_STATE_MAX_AGE_MILLIS = 30 * 60 * 60_000L;
 
     private static final Object LOCK = new Object();
+    /**
+     * 串行化跨账号执行请求的受理与释放，避免多个入口同时通过 busy 检查。
+     */
+    private static final Object CROSS_REQUEST_LOCK = new Object();
 
     private static volatile Host host;
     private static volatile boolean paused;
@@ -1947,51 +1951,66 @@ public final class AccountSwitchController {
     }
 
     public static boolean requestCrossAccountExecute(String targetUid, List<String> groupCodes) {
-        Host currentHost = host;
-        if (currentHost == null) {
-            Log.record("自动切号🔄️ 宿主未就绪，跨账号执行未受理");
-            return false;
+        final long seq;
+        synchronized (CROSS_REQUEST_LOCK) {
+            if (host == null) {
+                Log.record("自动切号🔄️ 宿主未就绪，跨账号执行未受理");
+                return false;
+            }
+            if (crossAccountBusy) {
+                // 已在途：直接拒绝，不排队。排队会让两次点击变成串行跑两遍，
+                // 而用户以为第二次是「又点了一次」。
+                Log.record("自动切号🔄️ 已有跨账号执行在进行，本次请求已忽略");
+                return false;
+            }
+            // 在任何可能阻塞的抢占/提交操作前先原子占位，防止并发入口同时受理。
+            crossAccountBusy = true;
+            seq = ++crossAccountSeq;
+            crossAbort = false;
         }
-        if (crossAccountBusy) {
-            // 已在途：直接拒绝，不排队。排队会让两次点击变成串行跑两遍，
-            // 而用户以为第二次是「又点了一次」。
-            Log.record("自动切号🔄️ 已有跨账号执行在进行，本次请求已忽略");
-            return false;
-        }
+
         if (switching) {
             // 手动执行优先（切换是主需求）：抢占当前轮次切号——
             // 终止本轮任务执行，本轮切号跳到哪算哪，不跑任务，
             // 轮次状态作废，由跨账号执行结束后重新对齐。
             if (!preemptRoundSwitch()) {
+                releaseCrossAccountBusy(seq);
                 return false;
             }
         }
+
         List<String> groups = groupCodes == null ? new ArrayList<>() : new ArrayList<>(groupCodes);
-        // 受理即置位：执行前的窗口期里不能再受理第二个请求，
-        // 否则两个跨账号执行会在单线程池里排队，账号横跳。
-        crossAccountBusy = true;
-        final long seq = ++crossAccountSeq;
-        crossAbort = false;
         ExecutorService executor = crossExecutor;
         if (executor == null) {
             // 调度器还没起来（宿主刚启动）：另起一条线程跑
             try {
                 new Thread(() -> runCrossAccountExecute(seq, targetUid, groups),
                         "sesame-cross-exec").start();
+                return true;
             } catch (Throwable t) {
                 Log.printStackTrace(TAG + "#提交跨账号执行失败", t);
-                crossAccountBusy = false;
+                releaseCrossAccountBusy(seq);
                 return false;
             }
-            return true;
         }
         try {
             executor.execute(() -> runCrossAccountExecute(seq, targetUid, groups));
             return true;
         } catch (Throwable t) {
             Log.printStackTrace(TAG + "#提交跨账号执行失败", t);
-            crossAccountBusy = false;
+            releaseCrossAccountBusy(seq);
             return false;
+        }
+    }
+
+    /**
+     * 仅释放当前代际请求的占用，防止旧请求的 finally 清掉新请求的 busy 标记。
+     */
+    private static void releaseCrossAccountBusy(long seq) {
+        synchronized (CROSS_REQUEST_LOCK) {
+            if (crossAccountSeq == seq) {
+                crossAccountBusy = false;
+            }
         }
     }
 
@@ -2007,6 +2026,7 @@ public final class AccountSwitchController {
     private static void runCrossAccountExecute(long seq, String targetUid, List<String> groupCodes) {
         Host currentHost = host;
         if (currentHost == null) {
+            releaseCrossAccountBusy(seq);
             return;
         }
         boolean switched = false;
@@ -2022,7 +2042,6 @@ public final class AccountSwitchController {
                 // 已被更新的请求取代（代际号对不上），直接退出
                 return;
             }
-            crossAccountBusy = true;
             /*
              * 执行前的账号与它的 loginId 必须在切走之前取好：
              * 等切走后再取，拿到的会是目标账号的 loginId，切回就切错了。
@@ -2127,7 +2146,7 @@ public final class AccountSwitchController {
                          * 靠各自的当日标记跳过，接着跑的是没做完的那部分。
                          */
                         onRunResumed(originUid);
-                        crossAccountBusy = false;
+                        releaseCrossAccountBusy(seq);
                         currentHost.initialize(originUid, true);
                         Log.record("自动切号🔄️ 切回后接着执行原账号这一轮");
                     } else {
@@ -2144,7 +2163,7 @@ public final class AccountSwitchController {
                     Log.printStackTrace(TAG + "#切回原账号失败", t);
                 }
             }
-            crossAccountBusy = false;
+            releaseCrossAccountBusy(seq);
             /*
              * 防止执行完立刻被常规切号接走：手动执行刚结束时当前账号的任务已跑完，
              * 自动切号的判定会立刻满足，立刻切走，用户根本没时间看到切回来的状态。
@@ -2170,8 +2189,9 @@ public final class AccountSwitchController {
      */
     private static int startCrossGroups(List<String> groupCodes) {
         int count = 0;
+        // 先统一停止旧账号遗留任务；同一账号的多个分组在本轮内不能互相 stop。
+        ModelTask.stopAllTask();
         if (groupCodes == null || groupCodes.isEmpty()) {
-            ModelTask.stopAllTask();
             Log.record("自动切号🔄️ 开始执行全部任务");
             // 切到新账号视为新的完整批次，不受旧账号周期节流限制
             ModelTask.startAllTask(false, true);
@@ -2181,7 +2201,6 @@ public final class AccountSwitchController {
             if (StringUtil.isEmpty(groupCode)) {
                 continue;
             }
-            ModelTask.stopAllTask();
             if (ModelGroup.BASE == ModelGroup.getByCode(groupCode)) {
                 Log.record("自动切号🔄️ 开始执行全部任务");
                 ModelTask.startAllTask(false, true);

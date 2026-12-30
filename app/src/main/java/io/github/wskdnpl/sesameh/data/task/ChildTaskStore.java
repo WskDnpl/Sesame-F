@@ -75,15 +75,17 @@ public final class ChildTaskStore {
         }
     }
 
-    private static void writeText(File file, String text) {
+    private static boolean writeText(File file, String text) {
         try {
             File parent = file.getParentFile();
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
+            if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory()) {
+                return false;
             }
             Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
+            return true;
         } catch (Throwable ignored) {
-            // 写盘失败只影响重启后的恢复，不影响当前任务执行
+            // 写盘失败时保留 dirty 标记，后续 flush 再重试
+            return false;
         }
     }
 
@@ -286,13 +288,27 @@ public final class ChildTaskStore {
             return;
         }
         List<String> uids = new ArrayList<>(DIRTY);
-        DIRTY.clear();
         for (String key : uids) {
             JSONObject root = CACHE.get(key);
             if (root == null) {
+                DIRTY.remove(key);
                 continue;
             }
-            writeText(storeFile(key.isEmpty() ? null : key), root.toString());
+            if (writeText(storeFile(key.isEmpty() ? null : key), root.toString())) {
+                DIRTY.remove(key);
+            }
+        }
+        // 写盘失败的 UID 保留在 DIRTY 中；重新安排一次延迟 flush。
+        if (!DIRTY.isEmpty() && !flushScheduled) {
+            flushScheduled = true;
+            try {
+                if (timer == null) timer = new Timer("Sesame-ChildTaskStore", true);
+                timer.schedule(new TimerTask() {
+                    @Override public void run() { flushNow(); }
+                }, FLUSH_DELAY_MS);
+            } catch (Throwable ignored) {
+                flushScheduled = false;
+            }
         }
     }
 

@@ -78,6 +78,16 @@ jobs:
             printf 'SESAME_RELEASE_KEY_PASSWORD=%s\n' "$SESAME_RELEASE_KEY_PASSWORD"
           } > local.properties
 
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          # Hosted runners have enough RAM for larger compiler heaps; the Kotlin
+          # daemon's 1 GiB default was insufficient for the coexist debug variant.
+          ./gradlew test --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs=-Xmx2g
+
       - name: Build and sign Release
         env:
           SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-h-release.jks

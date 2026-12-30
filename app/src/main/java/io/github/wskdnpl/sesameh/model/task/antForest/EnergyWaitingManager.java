@@ -102,7 +102,9 @@ public class EnergyWaitingManager {
                 }
                 if (existing != null && !existing.isCancelled() && existing.getProduceTime() != produceTime && !existing.isSelf()) {
                     if (shouldSkipWaitingDueToProtection(userHomeObj, produceTime, currentShieldEndTime, currentBombEndTime)) {
-                        removeTaskRecord(taskId, produceTime);
+                        // 成熟时间已变化，磁盘中保存的仍可能是旧 produceTime；
+                        // 此处按 taskId 清除旧快照，避免重启后恢复已取消的蹲点。
+                        removeTaskRecord(taskId, 0L);
                         cancelRunningTask(taskId);
                         waitingTasks.remove(taskId);
                         Log.record("取消蹲点[" + taskId + "]：保护罩未过期，无需更新");
@@ -282,6 +284,8 @@ public class EnergyWaitingManager {
                         long retryDelay = SmartRetryStrategy.getRetryDelay(retried.getRetryCount(), result.getError());
                         EnergyWaitingTask updated = new EnergyWaitingTask(retried.getUserId(), retried.getUserName(), retried.getBubbleId(), retried.getProduceTime(), retried.getFromTag(), retried.getRetryCount(), retried.getMaxRetries(), retried.getShieldEndTime(), retried.getBombEndTime(), retried.isPk(), retried.isCanDouble(), retried.isCancelled(), retried.getFullEnergy());
                         waitingTasks.put(updated.getTaskId(), updated);
+                        // 先落盘重试次数，再安排下一次执行，避免进程重启后重试计数回退。
+                        EnergyWaitingPersistence.getInstance().updateSingleTask(updated);
                         ScheduledFuture<?> future = scheduler.schedule(() -> executePreciseWaitingTask(updated), Math.max(retryDelay, 0), TimeUnit.MILLISECONDS);
                         runningTasks.put(updated.getTaskId(), future);
                         Log.record("蹲点[" + task.getUserName() + "]收取失败，重试[" + updated.getRetryCount() + "]");

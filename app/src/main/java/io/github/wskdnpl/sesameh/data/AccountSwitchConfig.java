@@ -5,6 +5,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.RandomAccessFile;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.LinkedHashMap;
@@ -401,18 +404,32 @@ public final class AccountSwitchConfig {
      * 互不相干。原先是「readFresh → 改字段 → write」三步，
      * 另一个进程若在这两步之间改了同一文件，本次写回就会把它的改动覆盖掉
      * （表现为用户在设置里改的「切号等待间隔」被注入进程悄悄还原成默认值）。
-     * 真正要彻底消除丢更新需要文件锁，但两个进程都要改，代价大，这里先合并到最新磁盘状态。
+     * 通过同目录锁文件的操作系统文件锁，把「读取最新配置→修改→写回」作为跨进程原子事务。
      *
      * @param field   本次改动的字段
      * @param mutator 在快照上施加改动
      */
-    private static boolean mutateAndWrite(Field field, java.util.function.Consumer<Snapshot> mutator) {
-        Snapshot snapshot = readFresh();
-        mutator.accept(snapshot);
-        // 再读一次磁盘拿到别的进程写入的内容，只把本次改动的字段覆盖上去
-        Snapshot latest = load(getFile());
-        field.applyTo(latest, snapshot);
-        return write(latest);
+    private static synchronized boolean mutateAndWrite(Field field,
+                                                        java.util.function.Consumer<Snapshot> mutator) {
+        File file = getFile();
+        File lockFile = new File(file.getParentFile(), FILE_NAME + ".lock");
+        try {
+            File parent = lockFile.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory()) {
+                return false;
+            }
+            // 文件锁跨进程生效：模块 App 与支付宝注入进程必须串行完成「读最新值→修改→写回」。
+            try (RandomAccessFile lockRaf = new RandomAccessFile(lockFile, "rw");
+                 FileChannel channel = lockRaf.getChannel();
+                 FileLock ignored = channel.lock()) {
+                Snapshot latest = load(file);
+                mutator.accept(latest);
+                return write(latest);
+            }
+        } catch (Throwable t) {
+            Log.printStackTrace(TAG + "#跨进程保存 config_common.json 失败", t);
+            return false;
+        }
     }
 
     /** 可写字段：用于跨进程写盘时只合并本次真正改动的那一项 */
@@ -569,52 +586,33 @@ public final class AccountSwitchConfig {
         if (hostAccounts == null || hostAccounts.isEmpty()) {
             return false;
         }
-        Snapshot snapshot = readFresh();
-        LinkedHashMap<String, Account> merged = new LinkedHashMap<>();
-        for (Account account : snapshot.getAccountSwitchAccounts()) {
-            if (account != null && StringUtil.isValidUid(account.getUid())) {
-                merged.put(account.getUid(), account);
+        // 合并逻辑也必须放在同一文件锁事务内，不能用锁外的旧快照覆盖另一进程的更新。
+        return mutateAndWrite(Field.ACCOUNTS, snapshot -> {
+            LinkedHashMap<String, Account> merged = new LinkedHashMap<>();
+            for (Account account : snapshot.getAccountSwitchAccounts()) {
+                if (account != null && StringUtil.isValidUid(account.getUid())) {
+                    merged.put(account.getUid(), account);
+                }
             }
-        }
-        boolean changed = false;
-        for (Account host : hostAccounts) {
-            if (host == null || !StringUtil.isValidUid(host.getUid())) {
-                continue;
+            for (Account host : hostAccounts) {
+                if (host == null || !StringUtil.isValidUid(host.getUid())) {
+                    continue;
+                }
+                Account existing = merged.get(host.getUid());
+                if (existing == null) {
+                    merged.put(host.getUid(),
+                            new Account(host.getUid(), host.getLoginId(), host.getName()));
+                    continue;
+                }
+                if (!StringUtil.isEmpty(host.getLoginId())) {
+                    existing.setLoginId(host.getLoginId());
+                }
+                if (!StringUtil.isEmpty(host.getName())) {
+                    existing.setName(host.getName());
+                }
             }
-            Account existing = merged.get(host.getUid());
-            if (existing == null) {
-                merged.put(host.getUid(), new Account(host.getUid(), host.getLoginId(), host.getName()));
-                changed = true;
-                continue;
-            }
-            if (!StringUtil.isEmpty(host.getLoginId())
-                    && !host.getLoginId().equals(existing.getLoginId())) {
-                existing.setLoginId(host.getLoginId());
-                changed = true;
-            }
-            if (!StringUtil.isEmpty(host.getName()) && !host.getName().equals(existing.getName())) {
-                existing.setName(host.getName());
-                changed = true;
-            }
-        }
-        if (!changed) {
-            return true;
-        }
-        /*
-         * 合并结果必须写回快照再落盘。
-         * <p>早先只把 merged 放进局部变量、却没写回 snapshot，导致新登录的账号从未真正写进
-         * config_common.json —— 界面上「基础设置」里的账号列表始终只有旧的那几个。
-         */
-        snapshot.setAccountSwitchAccounts(new ArrayList<>(merged.values()));
-        /*
-         * 写盘前再读一次磁盘，只把账号列表这一项套到最新磁盘内容上。
-         * 本方法只负责账号列表，却会把整份配置写回；
-         * 不做这一步的话，用户刚在设置里改的「切号等待间隔」等会被这里的旧快照覆盖掉
-         * —— 表现为设置改了不生效。
-         */
-        Snapshot latest = load(getFile());
-        Field.ACCOUNTS.applyTo(latest, snapshot);
-        return write(latest);
+            snapshot.setAccountSwitchAccounts(new ArrayList<>(merged.values()));
+        });
     }
 
     private static Snapshot load(File file) {

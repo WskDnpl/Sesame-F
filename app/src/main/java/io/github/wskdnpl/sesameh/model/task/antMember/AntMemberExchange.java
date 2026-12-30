@@ -2229,8 +2229,11 @@ public class AntMemberExchange {
                 serverOffsetKnown = true;
                 serverOffsetSyncedAt = state.syncedAt;
             }
-            int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-            if (state.hour >= 0 && state.hour == hour && !state.deadIds.isEmpty()) {
+            java.util.Calendar current = java.util.Calendar.getInstance();
+            int hour = current.get(java.util.Calendar.HOUR_OF_DAY);
+            int dayKey = current.get(java.util.Calendar.YEAR) * 1000
+                    + current.get(java.util.Calendar.DAY_OF_YEAR);
+            if (state.dayKey == dayKey && state.hour >= 0 && state.hour == hour && !state.deadIds.isEmpty()) {
                 secKillDeadHour = state.hour;
                 secKillDeadIds.clear();
                 secKillDeadIds.addAll(state.deadIds);
@@ -2244,7 +2247,10 @@ public class AntMemberExchange {
     /** 落盘当前的无货商品与校时结果，供进程被杀后恢复。 */
     private static void saveSecKillState() {
         try {
-            SecKillStateStore.State state = new SecKillStateStore.State(secKillDeadHour,
+            java.util.Calendar current = java.util.Calendar.getInstance();
+            int dayKey = current.get(java.util.Calendar.YEAR) * 1000
+                    + current.get(java.util.Calendar.DAY_OF_YEAR);
+            SecKillStateStore.State state = new SecKillStateStore.State(dayKey, secKillDeadHour,
                     serverOffsetMs, serverOffsetKnown, serverOffsetSyncedAt,
                     new java.util.LinkedHashSet<>(secKillDeadIds));
             io.github.wskdnpl.sesameh.util.FileUtil.write2File(SecKillStateStore.serialize(state),

@@ -3,6 +3,7 @@ package io.github.wskdnpl.sesameh.ui;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.BroadcastReceiver.PendingResult;
 
 import io.github.wskdnpl.sesameh.util.LivenessCheck;
 
@@ -20,8 +21,14 @@ public final class KeepAliveReceiver extends BroadcastReceiver {
             return;
         }
         final Context app = context.getApplicationContext();
-        Thread thread = new Thread(() -> LivenessCheck.checkAndRevive(app), "Sesame-Liveness");
-        thread.setDaemon(true);
+        final PendingResult pendingResult = goAsync();
+        Thread thread = new Thread(() -> {
+            try {
+                LivenessCheck.checkAndRevive(app);
+            } finally {
+                pendingResult.finish();
+            }
+        }, "Sesame-Liveness");
         thread.start();
     }
 }
