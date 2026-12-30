@@ -78,6 +78,12 @@ jobs:
             printf 'SESAME_RELEASE_KEY_PASSWORD=%s\n' "$SESAME_RELEASE_KEY_PASSWORD"
           } > local.properties
 
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew test --no-daemon
+
       - name: Build and sign Release
         env:
           SESAME_RELEASE_STORE_FILE: ${{ runner.temp }}/sesame-h-release.jks
