@@ -282,6 +282,8 @@ public class EnergyWaitingManager {
                         long retryDelay = SmartRetryStrategy.getRetryDelay(retried.getRetryCount(), result.getError());
                         EnergyWaitingTask updated = new EnergyWaitingTask(retried.getUserId(), retried.getUserName(), retried.getBubbleId(), retried.getProduceTime(), retried.getFromTag(), retried.getRetryCount(), retried.getMaxRetries(), retried.getShieldEndTime(), retried.getBombEndTime(), retried.isPk(), retried.isCanDouble(), retried.isCancelled(), retried.getFullEnergy());
                         waitingTasks.put(updated.getTaskId(), updated);
+                        // 先落盘重试次数，再安排下一次执行，避免进程重启后重试计数回退。
+                        EnergyWaitingPersistence.getInstance().updateSingleTask(updated);
                         ScheduledFuture<?> future = scheduler.schedule(() -> executePreciseWaitingTask(updated), Math.max(retryDelay, 0), TimeUnit.MILLISECONDS);
                         runningTasks.put(updated.getTaskId(), future);
                         Log.record("蹲点[" + task.getUserName() + "]收取失败，重试[" + updated.getRetryCount() + "]");
