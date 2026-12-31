@@ -176,38 +176,25 @@ public class ForestVitalitySecKillTest {
 
     @Test
     public void onlySecKillPriceItemsSelected() {
-        // 明确的秒杀价数值（顶层 / price 子对象 / 数字字符串 / 对象 amount）
-        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"msPrice\":{\"amount\":10}}")));
-        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"msPrice\":10,\"price\":99}")));
-        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"price\":{\"amount\":99,\"msPrice\":10}}")));
-        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"msPrice\":\"10\"}")));
+        // 名称含「秒杀」且实际活力值低于 20：不同字段结构都应命中
+        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀限定挂件\",\"price\":{\"amount\":10}}")));
+        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀限定挂件\",\"msPrice\":9,\"price\":99}")));
+        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀限定挂件\",\"price\":19}")));
+        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"限时秒杀皮肤\",\"msPrice\":{\"amount\":5}}")));
 
-        // 原价、划线价、限时折扣一律不抢
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"普通皮肤\",\"price\":99}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤B\",\"price\":99,\"underlinePrice\":199}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤C\",\"price\":50,\"discountPrice\":500,\"discountRate\":0.5}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"限时秒杀皮肤\",\"msPrice\":10}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"限时折扣\",\"msPrice\":10}")));
-        // 秒杀价必须严格低于划线价 / 现价
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"msPrice\":99,\"price\":99}")));
-
-        // 文案或字段名蹭了「秒杀价 / msPrice」但没有真实秒杀价数值，不能误判
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀皮肤\"}")));
+        // 用户日志里的这些普通商品一律不抢（即使价格很低、或描述里蹭了「秒杀价」）
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"限时15天有效流星逐月挂件\",\"price\":{\"amount\":10}}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"当日有效神奇海洋万能拼图\",\"price\":{\"amount\":5}}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"无使用时间限制古树季限定保护罩\",\"price\":{\"amount\":1}}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"普通皮肤\",\"activityDesc\":\"整点秒杀价\",\"cmsProductId\":\"msPrice\",\"price\":99}")));
         assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤D\",\"tag\":\"秒杀价\"}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤E\",\"activityDesc\":\"秒杀价仅限整点\",\"price\":99}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤F\",\"cmsProductId\":\"abc\",\"price\":99}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤G\",\"msPrice\":0,\"price\":99}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤H\",\"msPrice\":\"\",\"price\":99}")));
-    }
 
-
-    @Test
-    public void secKillPriceMustNotExceed20Vitality() {
-        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"msPrice\":20}")));
-        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"price\":{\"amount\":99,\"msPrice\":20}}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤B\",\"msPrice\":21}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤C\",\"msPrice\":{\"amount\":50}}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤D\",\"price\":{\"amount\":99,\"msPrice\":30}}")));
-        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤E\",\"msPrice\":\"25活力值\"}")));
+        // 名称含秒杀，但活力值 ≥ 20 或读不到价格，一律不抢
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀限定挂件\",\"price\":{\"amount\":20}}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀限定挂件\",\"msPrice\":21}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀限定挂件\",\"msPrice\":\"25活力值\"}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀限定挂件\"}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"秒杀限定挂件\",\"msPrice\":0,\"price\":99}")));
+        assertFalse(AntForestMall.isSecKillPrice(null));
     }
 }

@@ -38,8 +38,8 @@ import io.github.wskdnpl.sesameh.util.Status;
  *   <li>调度：整点前 60 秒校时（{@code queryHomePage.now}），整点前 20 秒预热并强刷商品清单，
  *       整点前 5 秒焐热通道，整点起按 0/150/300/500/800/1200/1800/2500/4000/7000ms 连打，
  *       之后 30/60/120/180/300 秒补抢，窗口 5 分钟；</li>
- *   <li>候选：自动取商店里带秒杀价信号（msPrice / 秒杀价）且价格 ≤ 20 活力值的商品，
- *       限时折扣、划线价、原价与高价商品一律不抢；识别不到符合条件的商品时整点不发起任何兑换；</li>
+ *   <li>候选：自动取商店里名称含「秒杀」且活力值低于 20 的商品，
+ *       普通原价、限时、当日有效与高价商品一律不抢；识别不到符合条件的商品时整点不发起任何兑换；</li>
  *   <li>门控：零等待节拍（{@code sleep()} 不等待）、单轮 250 次、同 SKU 最多 20 枪、
  *       每日预算占用 {@code forest.mall}（活力值商店分类）、风控立即停本整点；</li>
  *   <li>结果：成功写当日已兑次数；已抢光/已下架/达上限/活力值不足当日不再抢；
@@ -346,7 +346,8 @@ public final class ForestVitalitySecKill {
             List<String> selected = selectedSkus();
             if (selected.isEmpty()) {
                 emptyLogged = true;
-                Log.record("活力值秒杀[12点]预热：未发现秒杀价商品，整点不发起兑换"
+                Log.record("活力值秒杀[12点]预热：未发现名称含秒杀且活力值低于"
+                        + AntForestMall.SECKILL_MAX_VITALITY + "的商品，整点不发起兑换"
                         + (refreshed ? "" : "（商品清单刷新失败，沿用旧缓存）"));
                 return;
             }
@@ -391,6 +392,9 @@ public final class ForestVitalitySecKill {
                 if (missingLogged.add(skuId)) {
                     Log.i(TAG, "活力值秒杀：商品[" + skuId + "]缺少 spuId，已跳过");
                 }
+                continue;
+            }
+            if (!AntForestMall.isSecKillPrice(sku)) {
                 continue;
             }
             candidates.add(skuId);
@@ -619,11 +623,10 @@ public final class ForestVitalitySecKill {
             if (spuId.isEmpty()) {
                 return false;
             }
-            // 开抢前复核价格上限，防止刷新后价格变化或缓存被其它路径写入而抢到 >20 活力值的商品
-            int price = AntForestMall.secKillAmount(sku);
-            if (price > AntForestMall.SECKILL_MAX_VITALITY) {
-                Log.i(TAG, "活力值秒杀[" + name + "]价格" + price + "超过"
-                        + AntForestMall.SECKILL_MAX_VITALITY + "活力值，跳过");
+            // 开抢前复核：只抢名称含「秒杀」且活力值低于 20 的商品
+            if (!AntForestMall.isSecKillPrice(sku)) {
+                Log.i(TAG, "活力值秒杀[" + name + "]不满足秒杀名称或活力值<"
+                        + AntForestMall.SECKILL_MAX_VITALITY + "条件，跳过");
                 return false;
             }
             if (!GATE.tryRequest("shot:" + skuId, MAX_ATTEMPTS_PER_SKU)

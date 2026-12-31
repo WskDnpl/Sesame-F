@@ -42,7 +42,7 @@ final class AntForestMall {
     /** 活力值商店列表拉取失败次数的当日计数 key */
     private static final String FLAG_VITALITY_SKU_RETRY = "forest::vitalitySkuListRetry";
 
-    /** 12 点秒杀价格上限：只抢秒杀价不超过 20 活力值的商品。 */
+    /** 12 点秒杀价格上限：只抢活力值严格低于 20 的商品。 */
     static final int SECKILL_MAX_VITALITY = 20;
 
     // skuId, sku
@@ -68,8 +68,7 @@ final class AntForestMall {
 
     /**
      * 商店里「秒杀价」商品的 skuId 列表，按名称排序保证开抢顺序稳定。
-     * <p>只抢带明确秒杀价信号（msPrice / 秒杀价）且秒杀价不超过 {@link #SECKILL_MAX_VITALITY}
-     * 活力值的商品，限时折扣、划线价、原价与高价商品一律不碰。
+     * <p>只抢名称含「秒杀」且活力值低于 {@link #SECKILL_MAX_VITALITY} 的商品。
      */
     static List<String> discountedSkuIds() {
         List<String> out = new ArrayList<>();
@@ -90,62 +89,44 @@ final class AntForestMall {
     }
 
     /**
-     * 是否带秒杀价商品：只认有效的「秒杀价数值」，限时、划线价与普通折扣一律排除。
-     * <p>不按商品名称关键词、也不全树搜索文案判断是否秒杀：商城里原价/限时折扣商品的
-     * 活动说明、字段键名常常也带「秒杀价 / msPrice」字样，那样会把非秒杀商品一起买掉。
-     * <p>判定顺序：
-     * <ol>
-     *   <li>出现限时 / 划线价 / 普通折扣信号 → 直接排除；</li>
-     *   <li>从顶层或 {@code price} 对象里读取明确的秒杀价字段（msPrice / seckillPrice 等），
-     *       必须为正数；字段存在但为 0、空、null 时视为非秒杀；</li>
-     *   <li>若同时存在划线价 / 原价，秒杀价必须严格低于它，否则不是秒杀价；</li>
-     *   <li>秒杀价必须 ≤ {@link #SECKILL_MAX_VITALITY} 活力值，超过一律不抢。</li>
-     * </ol>
+     * 12 点秒杀候选判定：名称必须含「秒杀」，且实际兑换活力值严格低于 20。
+     * <p>不递归扫描商品 JSON 的字段与活动文案：普通商品的有效期说明、活动字段常蹭到
+     * 「秒杀价 / msPrice」字样，那样会把原价、限时、当日有效等商品全部列进秒杀候选。
      */
     static boolean isSecKillPrice(JSONObject sku) {
-        if (sku == null || hasExcludedSignal(sku)) {
+        if (sku == null) {
             return false;
         }
-        int secKill = secKillAmount(sku);
-        if (secKill <= 0 || secKill > SECKILL_MAX_VITALITY) {
+        String name = sku.optString("skuName", "");
+        if (!name.contains("秒杀")) {
             return false;
         }
-        int origin = firstPositiveAmount(sku, "underlinePrice", "originPrice", "originalPrice",
-                "marketPrice", "salePrice", "price");
-        return origin <= 0 || secKill < origin;
+        int price = vitalityAmount(sku);
+        return price > 0 && price < SECKILL_MAX_VITALITY;
     }
 
-    /** 限时 / 划线价 / 普通折扣信号：出现任一即排除（用户只抢整点秒杀价）。 */
-    private static boolean hasExcludedSignal(JSONObject sku) {
-        // 「限时 / 划线 / 折扣」文案一律排除；限购数量、上下架时间等通用字段不算限时折扣
-        String text = sku.toString();
-        if (text.contains("限时") || text.contains("划线") || text.contains("折扣")
-                || text.contains("折购") || text.toLowerCase(java.util.Locale.ROOT).contains("discount")) {
-            return true;
+    /** 读取商品实际兑换活力值：优先明确秒杀价字段，其次真实商城结构 price[amount]。 */
+    static int vitalityAmount(JSONObject sku) {
+        if (sku == null) {
+            return 0;
         }
-        for (String key : new String[]{"underlinePrice", "originPrice", "originalPrice",
-                "marketPrice", "discountPrice", "discountRate", "timeLimit", "limitTime",
-                "limitedTime", "limitedDiscount"}) {
-            if (sku.has(key) && !JSONObject.NULL.equals(sku.opt(key))) {
-                return true;
-            }
+        int v = firstPositiveAmount(sku, "msPrice", "seckillPrice", "secKillPrice",
+                "spikePrice", "rushPrice", "flashPrice", "秒杀价",
+                "salePrice", "activityPrice", "vitalPrice", "pointPrice");
+        if (v > 0) {
+            return v;
         }
         JSONObject price = sku.optJSONObject("price");
         if (price != null) {
-            for (String key : new String[]{"underlinePrice", "originPrice", "originalPrice",
-                    "marketPrice", "discountPrice", "discountRate"}) {
-                if (price.has(key) && !JSONObject.NULL.equals(price.opt(key))) {
-                    return true;
-                }
+            v = positiveAmount(price.opt("amount"));
+            if (v <= 0) {
+                v = positiveAmount(price.opt("price"));
+            }
+            if (v > 0) {
+                return v;
             }
         }
-        return false;
-    }
-
-    /** 明确的秒杀价数值字段：支持顶层与 price 子对象，支持数值、数字字符串或 {amount} 对象。 */
-    static int secKillAmount(JSONObject sku) {
-        return firstPositiveAmount(sku, "msPrice", "seckillPrice", "secKillPrice",
-                "spikePrice", "rushPrice", "flashPrice", "秒杀价");
+        return positiveAmount(sku.opt("price"));
     }
 
     private static int firstPositiveAmount(JSONObject sku, String... names) {
@@ -193,6 +174,34 @@ final class AntForestMall {
             return num > 0 ? num : 0;
         } catch (Throwable ignored) {
             return 0;
+        }
+    }
+
+    /** 调试诊断：记录商店商品实际字段集合与秒杀候选，便于核对接口字段变化。 */
+    private static void logSecKillFields() {
+        try {
+            Set<String> keys = new java.util.TreeSet<>();
+            List<String> hits = new ArrayList<>();
+            int highPrice = 0;
+            for (Map.Entry<String, JSONObject> entry : skuInfo.entrySet()) {
+                JSONObject sku = entry.getValue();
+                if (sku == null) {
+                    continue;
+                }
+                java.util.Iterator<String> it = sku.keys();
+                while (it.hasNext()) {
+                    keys.add(it.next());
+                }
+                if (isSecKillPrice(sku)) {
+                    hits.add(sku.optString("skuName", entry.getKey()) + "(" + vitalityAmount(sku) + ")");
+                } else if (sku.optString("skuName", "").contains("秒杀")
+                        && vitalityAmount(sku) >= SECKILL_MAX_VITALITY) {
+                    highPrice++;
+                }
+            }
+            Log.i(TAG, "活力值商店字段：" + keys + "；秒杀候选" + hits.size() + "件：" + hits
+                    + "；名称含秒杀但活力值≥" + SECKILL_MAX_VITALITY + "排除" + highPrice + "件");
+        } catch (Throwable ignored) {
         }
     }
 
@@ -264,36 +273,6 @@ final class AntForestMall {
             }
         }
         return false;
-    }
-
-    /** 调试诊断：记录商店商品实际字段集合与秒杀价候选，便于核对接口字段变化。 */
-    private static void logSecKillFields() {
-        try {
-            Set<String> keys = new java.util.TreeSet<>();
-            List<String> hits = new ArrayList<>();
-            List<String> tooExpensive = new ArrayList<>();
-            for (Map.Entry<String, JSONObject> entry : skuInfo.entrySet()) {
-                JSONObject sku = entry.getValue();
-                if (sku == null) {
-                    continue;
-                }
-                java.util.Iterator<String> it = sku.keys();
-                while (it.hasNext()) {
-                    keys.add(it.next());
-                }
-                if (isSecKillPrice(sku)) {
-                    hits.add(sku.optString("skuName", entry.getKey()) + "(" + secKillAmount(sku) + ")");
-                } else {
-                    int price = secKillAmount(sku);
-                    if (price > SECKILL_MAX_VITALITY) {
-                        tooExpensive.add(sku.optString("skuName", entry.getKey()) + "(" + price + ")");
-                    }
-                }
-            }
-            Log.i(TAG, "活力值商店字段：" + keys + "；秒杀价命中" + hits.size() + "件：" + hits
-                    + "；超过" + SECKILL_MAX_VITALITY + "活力值排除" + tooExpensive.size() + "件：" + tooExpensive);
-        } catch (Throwable ignored) {
-        }
     }
 
     /**

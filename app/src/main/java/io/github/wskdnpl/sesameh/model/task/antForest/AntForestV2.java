@@ -339,8 +339,8 @@ public class AntForestV2 extends ModelTask {
                 .setDescription("用活力值兑换道具/皮肤：先刷新商城清单，再按勾选顺序逐个兑换，次数以右侧填写为准"));
         modelFields.addField(vitality_ExchangeBenefitList = new SelectAndCountModelField("vitality_ExchangeBenefitList", "活力值 | 权益列表", new LinkedHashMap<>(), VitalityBenefit::getList, "请填写兑换次数(每日)", 1, 100).setDependsOn("vitalityExchangeBenefit"));
         modelFields.addField(vitalitySecKill = new BooleanModelField("vitalitySecKill", "活力值丨12点秒杀", false)
-                .setDescription("每天中午 12:00 活力值商店限量秒杀：只抢带秒杀价且不超过 20 活力值的皮肤或挂件（不抢限时/划线价），"
-                        + "原价商品一律不兑；整点前校时预热，整点毫秒级连打，过点 5 分钟内补抢"));
+                .setDescription("每天中午 12:00 活力值商店限量秒杀：只抢名称含「秒杀」且活力值低于 20 的商品，"
+                        + "其它商品一律不抢；整点前校时预热，整点毫秒级连打，过点 5 分钟内补抢"));
         AntForestGame.addWhackMoleFields(modelFields);
         modelFields.addField(collectProp = new BooleanModelField("collectProp", "收集道具", false));
         modelFields.addField(whoYouWantToGiveTo = new SelectModelField("whoYouWantToGiveTo", "赠送道具好友列表", new LinkedHashSet<>(), AlipayUser::getList, "会赠送所有可送道具都给已选择的好友"));
