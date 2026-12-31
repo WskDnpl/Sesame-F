@@ -1029,6 +1029,8 @@ public class AntMemberExchange {
     public static int exchangeSingleTarget(String name, int pointBalance, int executeInterval) {
         try {
             GATE.beginRound();
+            // 手动兑换同样以配置页最新的场次选择为准
+            MemberBenefitIdMap.reloadChosenHours(UserIdMap.getCurrentUid());
             String benefitId = MemberBenefitIdMap.getBenefitId(name);
             if (benefitId == null) {
                 benefitId = MemberBenefitIdMap.searchBenefitByKeyword(name);
@@ -1051,9 +1053,11 @@ public class AntMemberExchange {
             // 开抢整点还没到就不发请求：服务端对未开抢商品可能回 SUCCESS 但不发货，
             // 用户会看到「兑换成功」却查不到东西，还白白占用当天的兑换次数
             int nowHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-            if (MemberGrabRules.notStartedYet(MemberBenefitIdMap.getGrabHour(benefitId), nowHour)) {
+            String grabHourText = MemberGrabRules.effectiveHour(
+                    MemberBenefitIdMap.getChosenHours(benefitId), MemberBenefitIdMap.getGrabHour(benefitId));
+            if (MemberGrabRules.notStartedYet(grabHourText, nowHour)) {
                 Log.record("会员兑换[" + name + "]#限定"
-                        + MemberGrabRules.grabHour(MemberBenefitIdMap.getGrabHour(benefitId))
+                        + MemberGrabRules.grabHour(grabHourText)
                         + "点开抢，现在" + nowHour + "点还没开始，已跳过（到点会自动参与）");
                 return 0;
             }
@@ -1217,6 +1221,13 @@ public class AntMemberExchange {
             }
             // 收银台只负责把页面拉起来，订单要用户在支付宝里确认后才生成。
             // 同一商品短时间内不重复拉页面，否则每补一枪就弹一次。
+            // 再加一层当日标记：拉起收银台会把支付宝切到前台，宿主可能被重建而丢掉内存里的时间戳，
+            // 只靠 30 分钟窗口仍会重复弹，所以同一天同一商品只调起一次。
+            String checkoutFlag = "member::checkout::" + benefitId;
+            if (Status.hasFlagToday(checkoutFlag)) {
+                Log.i(TAG, "[" + name + "] 今日已调起过收银台，等人工确认，不再重复拉起");
+                return 0;
+            }
             Long openedAt = mixedCheckoutOpened.get(benefitId);
             long now = System.currentTimeMillis();
             if (openedAt != null && now - openedAt < MIXED_CHECKOUT_REOPEN_MS) {
@@ -1242,6 +1253,7 @@ public class AntMemberExchange {
                 return 0;
             }
             mixedCheckoutOpened.put(benefitId, now);
+            Status.flagToday(checkoutFlag);
             TodayLedger.pending("[" + name + "]收银台已调起，待人工确认支付" + point + "积分"
                     + (yuan != null && !yuan.isEmpty() ? " + " + yuan + "元" : "")
                     + "；未确认前不计成功");
@@ -1382,6 +1394,34 @@ public class AntMemberExchange {
         return Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
     }
 
+    /** 配置里最晚的秒杀整点；没配或解析失败返回 -1。 */
+    private static int lastSecKillHour() {
+        try {
+            AntMember member = Model.getModel(AntMember.class);
+            if (member == null) {
+                return -1;
+            }
+            String times = secKillTimesFor(member);
+            if (times == null) {
+                return -1;
+            }
+            int max = -1;
+            for (String part : times.split("[,，;；]")) {
+                String t = part.trim();
+                if (t.isEmpty()) {
+                    continue;
+                }
+                int h = Integer.parseInt(t.split(":")[0].trim());
+                if (h >= 0 && h <= 23 && h > max) {
+                    max = h;
+                }
+            }
+            return max;
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
     /** 「10点/20点开抢」页点拉取：全量刷新权益库，App 侧随后从 MemberBenefitIdMap 重新渲染列表。 */
     public static void refreshGrabList() {
         try {
@@ -1451,39 +1491,58 @@ public class AntMemberExchange {
         final String strategyType;
         final int point;
         final String yuan;
-        /** 商品限定的开抢整点；<=0 表示不限整点（普通商品被点「自动」时） */
-        final int grabHour;
+        /**
+         * 商品参与的场次（用户勾选优先，其次服务端开抢整点）；空数组表示场次未知。
+         * 一个商品可以同时勾 10 点和 20 点，因此这里是集合而不是单一整点。
+         */
+        final int[] hours;
 
         SecKillCandidate(String benefitId, String name, String itemId, String strategyType,
-                         int point, String yuan, int grabHour) {
+                         int point, String yuan, int[] hours) {
             this.benefitId = benefitId;
             this.name = name;
             this.itemId = itemId;
             this.strategyType = strategyType;
             this.point = point;
             this.yuan = yuan;
-            this.grabHour = grabHour;
+            this.hours = hours == null ? new int[0] : hours;
         }
 
         /**
          * 是否属于本次整点：只抢与当前整点一致的场次。
-         * <p>开抢整点未知（服务端没给）时不能当成「每个整点都能抢」：
+         * <p>开抢整点未知（服务端没给、用户也没勾）时不能当成「每个整点都能抢」：
          * 10 点上架的商品会被 20 点的枪打中，服务端回成功却没有订单，白白占掉当天名额。
          * 这类商品留给用户在权益列表点「立即兑换」，不进入自动枪。
          */
         boolean belongsTo(int hour) {
-            return grabHour > 0 && grabHour == hour;
+            for (int h : hours) {
+                if (h == hour) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** 换成指定场次的副本：场次未知的商品兜底到用户配置的整点时用。 */
         SecKillCandidate atHour(int targetHour) {
-            return new SecKillCandidate(benefitId, name, itemId, strategyType, point, yuan, targetHour);
+            return new SecKillCandidate(benefitId, name, itemId, strategyType, point, yuan,
+                    new int[]{targetHour});
         }
 
         /** 混合支付（需现金）商品：整点连打阶段跳过，放到窗口末次再试。 */
         boolean mixedPay() {
             return "POINT_CASH_PAY".equalsIgnoreCase(strategyType) || isPositiveAmount(yuan);
         }
+    }
+
+    /** 场次列表转数组：候选到点判断只需要遍历，不保留包装类型。 */
+    private static int[] hourArray(java.util.List<Integer> hours) {
+        int size = hours == null ? 0 : hours.size();
+        int[] arr = new int[size];
+        for (int i = 0; i < size; i++) {
+            arr[i] = hours.get(i);
+        }
+        return arr;
     }
 
     /**
@@ -1521,6 +1580,15 @@ public class AntMemberExchange {
     public static void scheduleSecKill(ModelTask model, String times, boolean enabled) {
         try {
             if (!enabled || model == null || times == null) {
+                return;
+            }
+            /*
+             * 一件商品都没勾选时，整点必然空打：预热要占 110 秒唤醒锁、库存刷新要连刷 21 次、
+             * 连打加补抢还要发 16 次兑换请求。这些开销换不来任何结果，只白耗电与通道，
+             * 所以排程阶段直接跳过。用户勾选后，配置保存重载会重新走到这里排上。
+             */
+            if (!hasConfiguredBenefits(Model.getModel(AntMember.class))) {
+                Log.i(TAG, "未勾选权益商品，跳过整点秒杀排程（省电）");
                 return;
             }
             // 静默只影响整点开抢，闹钟照常排：解除静默后无需重新排程
@@ -1661,6 +1729,14 @@ public class AntMemberExchange {
      */
     private static void prewarmSecKill(int targetHour, long targetMillis) {
         try {
+            /*
+             * 没勾选任何商品时先收手：让路窗口、110 秒唤醒锁、库存刷新都换不来一次可兑换的请求。
+             * 排程阶段已经挡过一次，这里再挡是因为勾选可能在排程之后被清空。
+             */
+            if (!hasConfiguredBenefits(Model.getModel(AntMember.class))) {
+                Log.i(TAG, "秒杀预热跳过：未勾选权益商品（不占唤醒锁、不让路）");
+                return;
+            }
             // 整点前 15 秒就开始让路，到整点后 90 秒结束：其他模块这一轮直接不跑
             SecKillBurst.begin(SEC_KILL_PREWARM_MS + 95_000L);
             // 锁屏防深睡：从预热点火到整点后 90 秒保持 CPU 清醒，到时自动释放
@@ -1694,6 +1770,11 @@ public class AntMemberExchange {
      */
     private static void refreshStockWindow(long targetMillis) {
         if (stockRefreshRunning && stockRefreshTarget == targetMillis) {
+            return;
+        }
+        if (!hasConfiguredBenefits(Model.getModel(AntMember.class))) {
+            // 没有勾选商品时每 10 秒空刷一次纯属耗电，整段窗口直接不启动
+            Log.i(TAG, "库存刷新跳过：未勾选权益商品");
             return;
         }
         long[] window = stockWindow();
@@ -1779,10 +1860,16 @@ public class AntMemberExchange {
                 }
             }
             if (ids.isEmpty()) {
-                // 再兜一层：权益库里的开抢整点（多数版本没有这个字段，命中不了就算了）
+                // 再兜一层：权益库里的场次（用户勾选优先，其次服务端开抢整点）
                 for (String benefitId : MemberBenefitIdMap.getMap().keySet()) {
-                    if (parsePositive(MemberBenefitIdMap.getGrabHour(benefitId)) == hour) {
-                        ids.add(benefitId);
+                    int[] hours = hourArray(MemberGrabRules.candidateHours(
+                            MemberBenefitIdMap.getChosenHours(benefitId),
+                            MemberBenefitIdMap.getGrabHour(benefitId)));
+                    for (int h : hours) {
+                        if (h == hour && !ids.contains(benefitId)) {
+                            ids.add(benefitId);
+                            break;
+                        }
                     }
                 }
             }
@@ -1825,6 +1912,40 @@ public class AntMemberExchange {
     }
 
     /**
+     * 用户是否勾选过任何权益商品（「权益列表」或「额外兑换」）。
+     * <p>两边都为空时，秒杀无论在预热还是整点那一刻都不可能产生兑换请求，
+     * 排程与库存刷新都可以整体跳过，避免整点白占唤醒锁和通道。
+     * <p>模型尚未加载时返回 true（按「可能有商品」处理）：宁可多排一次，
+     * 也不能在早期初始化阶段把用户的秒杀排程误判掉。
+     */
+    private static boolean hasConfiguredBenefits(AntMember member) {
+        if (member == null) {
+            return true;
+        }
+        try {
+            Set<String> selected = member.getMemberPointExchangeBenefitList().getValue();
+            if (hasNonBlank(selected)) {
+                return true;
+            }
+            return hasNonBlank(member.getMemberPointExchangeExtraList().getValue());
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private static boolean hasNonBlank(Set<String> values) {
+        if (values == null) {
+            return false;
+        }
+        for (String value : values) {
+            if (value != null && !value.trim().isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 当前配置的实际秒杀时间点：10 点 / 20 点开关 + 自定义时间点合并后的结果。
      * 调度、校时、唤醒闹钟都走这一个口径。
      */
@@ -1841,6 +1962,13 @@ public class AntMemberExchange {
     /** 秒杀执行体：按校准后的服务端时刻自旋对齐，再执行本轮尝试。 */
     private static void executeSecKill(int targetHour, long offset, long execTime) {
         try {
+            // 勾选在排程后被清空：剩余连打不必再让路、也不必再发请求（finally 仍会归还锁并排下一轮）
+            if (!hasConfiguredBenefits(Model.getModel(AntMember.class))) {
+                if (offset == 0) {
+                    Log.i(TAG, "秒杀尝试跳过：未勾选权益商品");
+                }
+                return;
+            }
             // 预热任务可能没赶上（进程刚起），这里再兜一次让路窗口
             SecKillBurst.begin(95_000L);
             // 校准到服务端时间：本机快/慢多少就整体挪多少
@@ -1985,6 +2113,8 @@ public class AntMemberExchange {
         secKillCacheHour = hour;
         secKillEmptyLogged = false;
         Set<String> benefitIds = new LinkedHashSet<>();
+        // 配置页刚选好的 10/20 点写在另一个进程里：取候选前重新读一次，避免按旧场次打空
+        MemberBenefitIdMap.reloadChosenHours(UserIdMap.getCurrentUid());
 
         AntMember member = Model.getModel(AntMember.class);
         if (member != null) {
@@ -2043,23 +2173,34 @@ public class AntMemberExchange {
             // 兑换方式按策略推断，缺策略不再拦：服务端已不稳定返回 strategyType
             String strategyType = MemberGrabRules.exchangeType(
                     MemberBenefitIdMap.getStrategyType(benefitId), yuan);
-            int grabHour = parsePositive(MemberBenefitIdMap.getGrabHour(benefitId));
+            // 场次以用户在权益页勾选的 10/20 点为准，没选过才用服务端开抢整点
+            int[] hours = hourArray(MemberGrabRules.candidateHours(
+                    MemberBenefitIdMap.getChosenHours(benefitId), MemberBenefitIdMap.getGrabHour(benefitId)));
             SecKillCandidate candidate = new SecKillCandidate(benefitId, name, itemId, strategyType,
-                    parsePositive(MemberBenefitIdMap.getPoint(benefitId)), yuan, grabHour);
-            if (MemberGrabRules.fallbackEligible(MemberBenefitIdMap.getGrabHour(benefitId), false)) {
+                    parsePositive(MemberBenefitIdMap.getPoint(benefitId)), yuan, hours);
+            if (hours.length == 0) {
                 unknownHourItems.add(candidate);
             } else {
                 secKillCandidates.add(candidate);
             }
         }
         if (secKillCandidates.isEmpty() && !unknownHourItems.isEmpty()) {
-            // 兜底：已知场次一件都没有，就把场次未知的商品挂到当前配置的整点，
-            // 否则「勾了但永远不抢」——服务端不再返回 grabHour 时这是唯一能打出去的路
-            for (SecKillCandidate c : unknownHourItems) {
-                secKillCandidates.add(c.atHour(hour));
+            int lastHour = lastSecKillHour();
+            if (lastHour > 0 && hour < lastHour) {
+                // 场次未知的商品只在配置的最后一个整点兜底。
+                // 用户勾的是 20 点的商品，10 点的整点不该替它出手——否则会在错误场次强行兑换，
+                // 连续调起收银台并反复报「这颗能量球太抢手」。
+                Log.record("会员积分秒杀[" + hour + "点]#" + unknownHourItems.size()
+                        + "件商品未取到开抢整点，留到最后一个整点(" + lastHour + "点)兜底，本整点静默");
+            } else {
+                // 兜底：已知场次一件都没有，就把场次未知的商品挂到当前配置的整点，
+                // 否则「勾了但永远不抢」——服务端不再返回 grabHour 时这是唯一能打出去的路
+                for (SecKillCandidate c : unknownHourItems) {
+                    secKillCandidates.add(c.atHour(hour));
+                }
+                Log.record("会员积分秒杀[" + hour + "点]#" + unknownHourItems.size()
+                        + "件商品未取到开抢整点，按最后一个整点兜底");
             }
-            Log.record("会员积分秒杀[" + hour + "点]#" + unknownHourItems.size()
-                    + "件商品未取到开抢整点，按配置整点兜底");
         }
         // 候选列表写一条明细：用户能直接对照配置页的勾选顺序，确认到点会按什么顺序抢
         if (!secKillCandidates.isEmpty()) {

@@ -9,6 +9,8 @@ public class MemberBenefitIdMap {
 
     private static final StringMapStore STORE = new StringMapStore(FileUtil::getMemberBenefitIdMapFile);
     private static final StringMapStore DETAIL_STORE = new StringMapStore(FileUtil::getMemberBenefitDetailMapFile);
+    /** 用户选的场次单独存一份：服务端刷新详情会整行重写明细，混在一起会被覆盖掉。 */
+    private static final StringMapStore HOURS_STORE = new StringMapStore(FileUtil::getMemberBenefitGrabHoursMapFile);
     private static final String SEP = "|";
 
     public static Map<String, String> getMap() {
@@ -26,20 +28,34 @@ public class MemberBenefitIdMap {
     public static void remove(String key) {
         STORE.remove(key);
         DETAIL_STORE.remove(key);
+        HOURS_STORE.remove(key);
     }
 
     public static void load(String userId) {
         STORE.load(userId);
         DETAIL_STORE.load(userId);
+        HOURS_STORE.load(userId);
     }
 
     public static boolean save(String userId) {
+        // 场次单独由 saveChosenHours 落盘：注入进程刷新权益库时也要保存，不能把 App 进程刚写的场次覆盖掉
         return STORE.save(userId) & DETAIL_STORE.save(userId);
+    }
+
+    /** 只落盘用户选的场次（配置页确认弹框后调用）。 */
+    public static boolean saveChosenHours(String userId) {
+        return HOURS_STORE.save(userId);
+    }
+
+    /** 重新从磁盘读场次：注入进程每轮取候选前调用一次，才能拿到 App 进程刚写入的选择。 */
+    public static void reloadChosenHours(String userId) {
+        HOURS_STORE.load(userId);
     }
 
     public static void clear() {
         STORE.clear();
         DETAIL_STORE.clear();
+        HOURS_STORE.clear();
     }
 
     public static void addBenefitDetail(String benefitId, String name, String itemId, String strategyType,
@@ -54,7 +70,50 @@ public class MemberBenefitIdMap {
             }
         }
         DETAIL_STORE.add(benefitId, safe(itemId) + SEP + safe(strategyType) + SEP + safe(point)
-                + SEP + safe(yuan) + SEP + safe(grabHour) + SEP + safe(pic));
+                + SEP + safe(yuan) + SEP + safe(keepKnownGrabHour(benefitId, grabHour)) + SEP + safe(pic));
+    }
+
+    /**
+     * 新详情里没带场次时沿用已记录的整点。
+     * <p>服务端经常不返回 grabHour，如果每刷一次详情就把已认到的 20 点冲成「未知」，
+     * 这件商品会退化成「每个配置整点都兜底尝试」，在 10 点等错误场次反复出手。
+     */
+    private static String keepKnownGrabHour(String benefitId, String grabHour) {
+        if (parseGrabHour(grabHour) > 0) {
+            return grabHour;
+        }
+        String old = getGrabHour(benefitId);
+        return parseGrabHour(old) > 0 ? old : grabHour;
+    }
+
+    private static int parseGrabHour(String raw) {
+        try {
+            return Integer.parseInt(String.valueOf(raw).trim());
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    /** 用户在「权益列表 / 额外兑换」里给该商品选的场次（如 10,20）；没选过返回空串。 */
+    public static String getChosenHours(String benefitId) {
+        if (benefitId == null) {
+            return "";
+        }
+        String hours = HOURS_STORE.get(benefitId);
+        return hours == null ? "" : hours;
+    }
+
+    /** 写入用户选择的场次；传空串表示恢复「按服务端开抢整点」。 */
+    public static void setChosenHours(String benefitId, String hours) {
+        if (benefitId == null || benefitId.isEmpty()) {
+            return;
+        }
+        String value = hours == null ? "" : hours.trim();
+        if (value.isEmpty()) {
+            HOURS_STORE.remove(benefitId);
+        } else {
+            HOURS_STORE.add(benefitId, value);
+        }
     }
 
     public static String getRealName(String benefitId) {

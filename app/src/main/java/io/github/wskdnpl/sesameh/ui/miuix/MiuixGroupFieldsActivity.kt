@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -626,16 +627,17 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
                                     userId = userId,
                                     groupCode = groupCode,
                                     row = fieldRow,
-                                    onDependencyChanged =
-                                        if (dependencyCodes.contains(fieldRow.field.code)) bumpDependency else null,
+                                    onDependencyChanged = if (dependencyCodes.contains(fieldRow.field.code)
+                                        || (fieldRow.modelCode == "AntMember" && fieldRow.field.code in memberTaskSwitchCodes)
+                                    ) bumpDependency else null,
                                     initialExpanded = fieldRow.field.code == focusField,
                                     onEnableChanged = if (fieldRow.field.code == "enable") {
                                         { value: Boolean -> enableStates[fieldRow.modelCode] = value }
                                     } else {
                                         null
                                     },
-                                    highlight = searchQuery
-                                )
+                                    highlight = searchQuery,
+                                    refreshKey = depVersion                                )
                             }
                         }
                     }
@@ -674,14 +676,24 @@ private fun GroupFieldRow(
     onDependencyChanged: (() -> Unit)?,
     initialExpanded: Boolean = false,
     onEnableChanged: ((Boolean) -> Unit)? = null,
-    highlight: String = ""
-) {
+    highlight: String = "",
+    refreshKey: Int = 0) {
     // 不再自己画背景：行的容器由外层 CardColumn（= 库的 Card）统一负责，
     // 与一级页一样是「一张卡里排多行」，行的左右缩进交给行自身的 insideMargin
     Column(
         modifier = Modifier.fillMaxWidth()
     ) {
         val field = row.field
+        // 会员任务新旧两侧互斥：打开一侧立即关掉另一侧，避免同一轮两边各跑一遍
+        if (row.modelCode == "AntMember" && field.code in memberTaskSwitchCodes) {
+            MemberTaskSwitch(
+                field = field,
+                modelCode = row.modelCode,
+                refreshKey = refreshKey,
+                onFieldChanged = onDependencyChanged
+            )
+            return@Column
+        }
         when (field.type) {
             "ACCOUNT_LIST" -> {
                 // 账号顺序有专门的编辑页（上下移动 + 保存），不在通用字段渲染里处理
@@ -729,4 +741,49 @@ private fun GroupFieldRow(
     }
 }
 
+
+/** 参与新旧互斥的三个会员任务开关：自动切换 + 新版 + 旧版。 */
+private val memberTaskSwitchCodes = setOf("memberTaskAutoSwitch", "AntMemberTask", "AntMemberAdTask")
+
+/**
+ * 会员任务新旧两侧开关互斥。
+ * <p>「会员任务丨新旧切换」打开时，打开新版会立即关掉旧版，打开旧版亦然；
+ * 打开自动切换时若两侧都开着，先关掉旧版，保证同一时间只跑一侧。
+ */
+@Composable
+private fun MemberTaskSwitch(
+    field: ModelField<*>,
+    modelCode: String,
+    refreshKey: Int,
+    onFieldChanged: (() -> Unit)?
+) {
+    val context = LocalContext.current
+    var checked by remember(field.code, refreshKey) {
+        mutableStateOf(field.value as? Boolean ?: false)
+    }
+    SwitchPreference(
+        title = field.name ?: "",
+        summary = field.description,
+        checked = checked,
+        onCheckedChange = { value ->
+            checked = value
+            field.setObjectValue(value)
+            val config = Model.getModelConfigMap()[modelCode]
+            val autoOn = config?.getModelField("memberTaskAutoSwitch")?.value as? Boolean == true
+            if (value && field.code == "memberTaskAutoSwitch") {
+                val newOn = config?.getModelField("AntMemberTask")?.value as? Boolean == true
+                val legacyOn = config?.getModelField("AntMemberAdTask")?.value as? Boolean == true
+                if (newOn && legacyOn) {
+                    config?.getModelField("AntMemberAdTask")?.setObjectValue(false)
+                    ToastUtil.show(context, "新旧互斥：已关闭旧版会员任务")
+                }
+            } else if (value && autoOn) {
+                val otherCode = if (field.code == "AntMemberTask") "AntMemberAdTask" else "AntMemberTask"
+                config?.getModelField(otherCode)?.setObjectValue(false)
+                ToastUtil.show(context, "新旧互斥：已关闭另一侧会员任务")
+            }
+            onFieldChanged?.invoke()
+        }
+    )
+}
 
