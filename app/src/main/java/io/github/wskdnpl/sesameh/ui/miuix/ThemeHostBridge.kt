@@ -580,7 +580,7 @@ fun DefaultHomeSesameTreeCards(
         Text(
             text = "账号统计",
             style = MiuixTheme.textStyles.headline1,
-            color = MiuixTheme.colorScheme.onBackground
+            color = accountPalette.textMuted
         )
         Spacer(Modifier.weight(1f))
         SesameTreeAccountDropdown(

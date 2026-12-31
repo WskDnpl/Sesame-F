@@ -1341,7 +1341,7 @@ private fun AccountStatsTitle(palette: ThemePalette, modifier: Modifier = Modifi
         val typography = LocalThemeTypography.current
         BasicText(
             text = "账号统计",
-            style = themeStyle(typography.sectionTitle, palette.textPrimary, FontWeight.Bold),
+            style = themeStyle(typography.sectionTitle, palette.textMuted, FontWeight.Bold),
             maxLines = 1
         )
     }
