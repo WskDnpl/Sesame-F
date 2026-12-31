@@ -86,51 +86,109 @@ final class AntForestMall {
     }
 
     /**
-     * 是否带秒杀价商品：只认秒杀价信号（{@code msPrice} / {@code seckillPrice} / 文本「秒杀价」，
-     * 或名称含「秒杀」）。限时折扣（限时/折扣/划线价）与普通折扣商品一律排除，避免 12 点整点
-     * 抢到并非限量秒杀的商品。
+     * 是否带秒杀价商品：只认有效的「秒杀价数值」，限时、划线价与普通折扣一律排除。
+     * <p>不按商品名称关键词、也不全树搜索文案判断是否秒杀：商城里原价/限时折扣商品的
+     * 活动说明、字段键名常常也带「秒杀价 / msPrice」字样，那样会把非秒杀商品一起买掉。
+     * <p>判定顺序：
+     * <ol>
+     *   <li>出现限时 / 划线价 / 普通折扣信号 → 直接排除；</li>
+     *   <li>从顶层或 {@code price} 对象里读取明确的秒杀价字段（msPrice / seckillPrice 等），
+     *       必须为正数；字段存在但为 0、空、null 时视为非秒杀；</li>
+     *   <li>若同时存在划线价 / 原价，秒杀价必须严格低于它，否则不是秒杀价。</li>
+     * </ol>
      */
     static boolean isSecKillPrice(JSONObject sku) {
-        if (sku == null) {
+        if (sku == null || hasExcludedSignal(sku)) {
             return false;
         }
-        if (containsSecKillSignal(sku)) {
-            return true;
+        int secKill = secKillAmount(sku);
+        if (secKill <= 0) {
+            return false;
         }
-        String name = sku.optString("skuName", "");
-        return name.contains("秒杀") && !name.contains("限时");
+        int origin = firstPositiveAmount(sku, "underlinePrice", "originPrice", "originalPrice",
+                "marketPrice", "salePrice", "price");
+        return origin <= 0 || secKill < origin;
     }
 
-    private static boolean containsSecKillSignal(Object node) {
-        if (node instanceof JSONObject) {
-            JSONObject obj = (JSONObject) node;
-            java.util.Iterator<String> keys = obj.keys();
-            while (keys.hasNext()) {
-                String key = keys.next();
-                String lower = key.toLowerCase(java.util.Locale.ROOT);
-                if (lower.contains("seckill") || lower.contains("msp") || lower.contains("spikeprice")
-                        || lower.contains("rushprice") || lower.contains("flashprice")) {
-                    Object value = obj.opt(key);
-                    if (value != null && !JSONObject.NULL.equals(value) && !"".equals(value)) {
-                        return true;
-                    }
-                }
-                if (containsSecKillSignal(obj.opt(key))) {
+    /** 限时 / 划线价 / 普通折扣信号：出现任一即排除（用户只抢整点秒杀价）。 */
+    private static boolean hasExcludedSignal(JSONObject sku) {
+        // 「限时 / 划线 / 折扣」文案一律排除；限购数量、上下架时间等通用字段不算限时折扣
+        String text = sku.toString();
+        if (text.contains("限时") || text.contains("划线") || text.contains("折扣")
+                || text.contains("折购") || text.toLowerCase(java.util.Locale.ROOT).contains("discount")) {
+            return true;
+        }
+        for (String key : new String[]{"underlinePrice", "originPrice", "originalPrice",
+                "marketPrice", "discountPrice", "discountRate", "timeLimit", "limitTime",
+                "limitedTime", "limitedDiscount"}) {
+            if (sku.has(key) && !JSONObject.NULL.equals(sku.opt(key))) {
+                return true;
+            }
+        }
+        JSONObject price = sku.optJSONObject("price");
+        if (price != null) {
+            for (String key : new String[]{"underlinePrice", "originPrice", "originalPrice",
+                    "marketPrice", "discountPrice", "discountRate"}) {
+                if (price.has(key) && !JSONObject.NULL.equals(price.opt(key))) {
                     return true;
                 }
             }
-        } else if (node instanceof JSONArray) {
-            JSONArray arr = (JSONArray) node;
-            for (int i = 0; i < arr.length(); i++) {
-                if (containsSecKillSignal(arr.opt(i))) {
-                    return true;
-                }
-            }
-        } else if (node instanceof String) {
-            String text = (String) node;
-            return text.contains("秒杀价") || text.contains("msPrice");
         }
         return false;
+    }
+
+    /** 明确的秒杀价数值字段：支持顶层与 price 子对象，支持数值、数字字符串或 {amount} 对象。 */
+    private static int secKillAmount(JSONObject sku) {
+        return firstPositiveAmount(sku, "msPrice", "seckillPrice", "secKillPrice",
+                "spikePrice", "rushPrice", "flashPrice", "秒杀价");
+    }
+
+    private static int firstPositiveAmount(JSONObject sku, String... names) {
+        for (String name : names) {
+            int v = positiveAmount(sku.opt(name));
+            if (v > 0) {
+                return v;
+            }
+        }
+        JSONObject price = sku.optJSONObject("price");
+        if (price != null) {
+            for (String name : names) {
+                int v = positiveAmount(price.opt(name));
+                if (v > 0) {
+                    return v;
+                }
+            }
+        }
+        return 0;
+    }
+
+    private static int positiveAmount(Object value) {
+        if (value == null || JSONObject.NULL.equals(value)) {
+            return 0;
+        }
+        if (value instanceof JSONObject) {
+            JSONObject obj = (JSONObject) value;
+            int v = positiveAmount(obj.opt("amount"));
+            if (v <= 0) {
+                v = positiveAmount(obj.opt("price"));
+            }
+            if (v <= 0) {
+                v = positiveAmount(obj.opt("value"));
+            }
+            return v;
+        }
+        try {
+            // 兼容 "10"、"10.00"、"10活力值" 等写法；取首个数字，避免带单位时解析失败
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(\\d+(?:\\.\\d+)?)").matcher(String.valueOf(value));
+            if (!m.find()) {
+                return 0;
+            }
+            int num = (int) Math.round(Double.parseDouble(m.group(1)));
+            return num > 0 ? num : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     /**
@@ -187,6 +245,7 @@ final class AntForestMall {
             if (skuListComplete) {
                 Status.flagToday("forest::vitalitySkuList");
                 Status.setIntFlagToday(FLAG_VITALITY_SKU_RETRY, 0);
+                logSecKillFields();
                 return true;
             }
             if (got == 0 && !backup.isEmpty()) {
@@ -200,6 +259,29 @@ final class AntForestMall {
             }
         }
         return false;
+    }
+
+    /** 调试诊断：记录商店商品实际字段集合与秒杀价候选，便于核对接口字段变化。 */
+    private static void logSecKillFields() {
+        try {
+            Set<String> keys = new java.util.TreeSet<>();
+            List<String> hits = new ArrayList<>();
+            for (Map.Entry<String, JSONObject> entry : skuInfo.entrySet()) {
+                JSONObject sku = entry.getValue();
+                if (sku == null) {
+                    continue;
+                }
+                java.util.Iterator<String> it = sku.keys();
+                while (it.hasNext()) {
+                    keys.add(it.next());
+                }
+                if (isSecKillPrice(sku)) {
+                    hits.add(sku.optString("skuName", entry.getKey()) + "(" + secKillAmount(sku) + ")");
+                }
+            }
+            Log.i(TAG, "活力值商店字段：" + keys + "；秒杀价命中" + hits.size() + "件：" + hits);
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
