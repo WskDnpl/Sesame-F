@@ -190,6 +190,10 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
 
     // 搜索默认收起，只在右上角留图标；展开后顶栏整体换成「返回 + 搜索框」，与日志页一致
     var searchExpanded by remember { mutableStateOf(false) }
+    SearchCollapseBackHandler(searchExpanded) {
+        searchExpanded = false
+        query = ""
+    }
     Scaffold(
         topBar = {
             if (searchExpanded) {

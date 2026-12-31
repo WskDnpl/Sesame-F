@@ -454,6 +454,10 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
     // 带 initialQuery 进来时（二级页搜索结果跳转）直接以它为初始值，进页面即过滤并展开
     var searchQuery by rememberSaveable { mutableStateOf(initialQuery ?: "") }
     var searchExpanded by rememberSaveable { mutableStateOf(!initialQuery.isNullOrEmpty()) }
+    SearchCollapseBackHandler(searchExpanded) {
+        searchExpanded = false
+        searchQuery = ""
+    }
         // 按分区（Header）归组：一个分组 = 一张 CardColumn（四角 16dp 圆角、行无缝），
         // 与一级页「一张卡里排多行」完全一致；行作为 Card 的子项，背景/裁剪/按压观感都由它负责。
         // 注意：必须在这里算（@Composable 上下文），不能放进 LazyColumn 的 content lambda

@@ -1,5 +1,6 @@
 package io.github.wskdnpl.sesameh.ui.miuix
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -33,6 +36,21 @@ import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * 搜索态返回拦截：系统返回键第一次只收起软键盘（由输入法消费），
+ * 第二次到达页面时只收拢搜索并清空内容，不直接退出页面。
+ */
+@Composable
+fun SearchCollapseBackHandler(enabled: Boolean, onCollapse: () -> Unit) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    BackHandler(enabled = enabled) {
+        onCollapse()
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+}
 
 /** 搜索命中片段的统一高亮样式：加粗 + 主题色文字 + 半透明底色。 */
 @Composable

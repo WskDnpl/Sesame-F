@@ -598,6 +598,10 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
     val hits = remember(allHits) { SettingSearchPolicy.limit(allHits, SettingSearchPolicy.MAX_RESULTS) }
     // 搜索默认收起，只在右上角留图标；展开后顶栏整体换成「返回 + 搜索框」，与日志页一致
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    SearchCollapseBackHandler(searchExpanded) {
+        searchExpanded = false
+        searchQuery = ""
+    }
     Scaffold(
         topBar = {
             if (searchExpanded) {

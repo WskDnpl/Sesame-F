@@ -560,6 +560,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         searchFocusManager.clearFocus()
         searchKeyboard?.hide()
     }
+    SearchCollapseBackHandler(searchExpanded) { collapseSearch() }
     // Runtime 页面额外支持 tag 过滤
     var selectedTag by remember { mutableStateOf<String?>(null) }
     // 设置"日志查看切换"开启时,所有类目日志都按轮次聚合(每轮一格);

@@ -496,6 +496,10 @@ fun SelectionEditContent(
 
     // 搜索默认收起，只在右上角留图标；展开后顶栏整体换成「返回 + 搜索框」，与日志页一致
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    SearchCollapseBackHandler(searchExpanded) {
+        searchExpanded = false
+        searchQuery = ""
+    }
     // 会员权益两个列表用弹窗搜索（与 Xu 版一致），其它列表仍用顶栏内联搜索
     var searchDialogVisible by remember { mutableStateOf(false) }
     Scaffold(

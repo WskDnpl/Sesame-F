@@ -66,6 +66,10 @@ fun FriendCleanupScreen(activity: MiuixFriendCleanupActivity) {
     var menuTarget by remember { mutableStateOf<FriendCleanupPending?>(null) }
     var query by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
+    SearchCollapseBackHandler(searchExpanded) {
+        searchExpanded = false
+        query = ""
+    }
     var statistics by remember { mutableStateOf<List<FriendWatch>>(emptyList()) }
     val locale = LocalLocale.current.platformLocale
     LaunchedEffect(Unit) {
