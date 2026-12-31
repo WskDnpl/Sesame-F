@@ -42,6 +42,9 @@ final class AntForestMall {
     /** 活力值商店列表拉取失败次数的当日计数 key */
     private static final String FLAG_VITALITY_SKU_RETRY = "forest::vitalitySkuListRetry";
 
+    /** 12 点秒杀价格上限：只抢秒杀价不超过 20 活力值的商品。 */
+    static final int SECKILL_MAX_VITALITY = 20;
+
     // skuId, sku
     // 秒杀预热会在子任务线程里整体刷新（clear + put），与主流程读写并发，必须用并发映射
     private static final Map<String, JSONObject> skuInfo = new ConcurrentHashMap<>();
@@ -65,7 +68,8 @@ final class AntForestMall {
 
     /**
      * 商店里「秒杀价」商品的 skuId 列表，按名称排序保证开抢顺序稳定。
-     * <p>只抢带明确秒杀价信号的商品（msPrice / 秒杀价），限时折扣、划线价商品与原价商品一律不碰。
+     * <p>只抢带明确秒杀价信号（msPrice / 秒杀价）且秒杀价不超过 {@link #SECKILL_MAX_VITALITY}
+     * 活力值的商品，限时折扣、划线价、原价与高价商品一律不碰。
      */
     static List<String> discountedSkuIds() {
         List<String> out = new ArrayList<>();
@@ -94,7 +98,8 @@ final class AntForestMall {
      *   <li>出现限时 / 划线价 / 普通折扣信号 → 直接排除；</li>
      *   <li>从顶层或 {@code price} 对象里读取明确的秒杀价字段（msPrice / seckillPrice 等），
      *       必须为正数；字段存在但为 0、空、null 时视为非秒杀；</li>
-     *   <li>若同时存在划线价 / 原价，秒杀价必须严格低于它，否则不是秒杀价。</li>
+     *   <li>若同时存在划线价 / 原价，秒杀价必须严格低于它，否则不是秒杀价；</li>
+     *   <li>秒杀价必须 ≤ {@link #SECKILL_MAX_VITALITY} 活力值，超过一律不抢。</li>
      * </ol>
      */
     static boolean isSecKillPrice(JSONObject sku) {
@@ -102,7 +107,7 @@ final class AntForestMall {
             return false;
         }
         int secKill = secKillAmount(sku);
-        if (secKill <= 0) {
+        if (secKill <= 0 || secKill > SECKILL_MAX_VITALITY) {
             return false;
         }
         int origin = firstPositiveAmount(sku, "underlinePrice", "originPrice", "originalPrice",
@@ -138,7 +143,7 @@ final class AntForestMall {
     }
 
     /** 明确的秒杀价数值字段：支持顶层与 price 子对象，支持数值、数字字符串或 {amount} 对象。 */
-    private static int secKillAmount(JSONObject sku) {
+    static int secKillAmount(JSONObject sku) {
         return firstPositiveAmount(sku, "msPrice", "seckillPrice", "secKillPrice",
                 "spikePrice", "rushPrice", "flashPrice", "秒杀价");
     }
@@ -266,6 +271,7 @@ final class AntForestMall {
         try {
             Set<String> keys = new java.util.TreeSet<>();
             List<String> hits = new ArrayList<>();
+            List<String> tooExpensive = new ArrayList<>();
             for (Map.Entry<String, JSONObject> entry : skuInfo.entrySet()) {
                 JSONObject sku = entry.getValue();
                 if (sku == null) {
@@ -277,9 +283,15 @@ final class AntForestMall {
                 }
                 if (isSecKillPrice(sku)) {
                     hits.add(sku.optString("skuName", entry.getKey()) + "(" + secKillAmount(sku) + ")");
+                } else {
+                    int price = secKillAmount(sku);
+                    if (price > SECKILL_MAX_VITALITY) {
+                        tooExpensive.add(sku.optString("skuName", entry.getKey()) + "(" + price + ")");
+                    }
                 }
             }
-            Log.i(TAG, "活力值商店字段：" + keys + "；秒杀价命中" + hits.size() + "件：" + hits);
+            Log.i(TAG, "活力值商店字段：" + keys + "；秒杀价命中" + hits.size() + "件：" + hits
+                    + "；超过" + SECKILL_MAX_VITALITY + "活力值排除" + tooExpensive.size() + "件：" + tooExpensive);
         } catch (Throwable ignored) {
         }
     }

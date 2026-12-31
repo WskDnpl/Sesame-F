@@ -200,4 +200,14 @@ public class ForestVitalitySecKillTest {
         assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤H\",\"msPrice\":\"\",\"price\":99}")));
     }
 
+
+    @Test
+    public void secKillPriceMustNotExceed20Vitality() {
+        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"msPrice\":20}")));
+        assertTrue(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤A\",\"price\":{\"amount\":99,\"msPrice\":20}}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤B\",\"msPrice\":21}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤C\",\"msPrice\":{\"amount\":50}}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤D\",\"price\":{\"amount\":99,\"msPrice\":30}}")));
+        assertFalse(AntForestMall.isSecKillPrice(sku("{\"skuName\":\"皮肤E\",\"msPrice\":\"25活力值\"}")));
+    }
 }
