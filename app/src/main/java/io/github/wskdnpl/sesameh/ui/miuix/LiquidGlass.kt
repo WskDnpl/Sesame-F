@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -61,8 +62,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -1398,8 +1404,43 @@ fun LiquidGlassSearchField(
     modifier: Modifier = Modifier,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
+    /** 出现即请求焦点并弹出软键盘：点一次搜索图标即可输入，无需再点输入框。 */
+    autoFocus: Boolean = true,
+    /** 软键盘被系统返回键收起时回调，供页面同步收拢搜索，实现「一次返回即退出」。 */
+    onKeyboardDismiss: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
+    LaunchedEffect(autoFocus) {
+        if (!autoFocus) return@LaunchedEffect
+        runCatching { focusRequester.requestFocus() }
+        keyboard?.show()
+    }
+    if (onKeyboardDismiss != null) {
+        DisposableEffect(view, onKeyboardDismiss) {
+            val decor = view.rootView
+            var imeVisible = false
+            // 用 pre-draw 观察 IME 可见性：不覆盖宿主已注册的 OnApplyWindowInsetsListener
+            val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+                val shown = WindowInsetsCompat
+                    .toWindowInsetsCompat(decor.rootWindowInsets, decor)
+                    .isVisible(WindowInsetsCompat.Type.ime())
+                if (imeVisible && !shown) {
+                    onKeyboardDismiss()
+                }
+                imeVisible = shown
+                true
+            }
+            decor.viewTreeObserver.addOnPreDrawListener(listener)
+            onDispose {
+                if (decor.viewTreeObserver.isAlive) {
+                    decor.viewTreeObserver.removeOnPreDrawListener(listener)
+                }
+            }
+        }
+    }
     val dark = LocalHostThemeStyle.current?.dark ?: glassContentDark(scheme.surface.luminance() < 0.35f)
     val shape = remember { RoundedCornerShape(16.dp) }
     // 与配置页输入框一致：壁纸场景下用半透明的一层文字色，避免白块盖在壁纸上
@@ -1456,6 +1497,7 @@ fun LiquidGlassSearchField(
                 value = value,
                 onValueChange = onValueChange,
                 modifier = Modifier
+                    .focusRequester(focusRequester)
                     .weight(1f)
                     .padding(start = if (leadingIcon != null) 8.dp else 16.dp),
                 textStyle = MiuixTheme.textStyles.body2.copy(

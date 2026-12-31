@@ -1032,7 +1032,8 @@ private fun MemberBenefitSearchDialog(
 ) {
     var chosenId by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    Dialog(onDismissRequest = onDismiss) {
+    val dialogKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    Dialog(onDismissRequest = { dialogKeyboard?.hide(); onDismiss() }) {
         val listShape = RoundedCornerShape(16.dp)
         // 与全局弹窗同款玻璃底色 + 描边；按钮也换成玻璃胶囊，不再有灰色块
         GlassDialogCard(contentPadding = PaddingValues(18.dp)) {

@@ -356,6 +356,13 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
     // 搜索文本与展开状态：平时只显示顶栏图标，展开后用 < 收拢
     var searchQuery by remember { mutableStateOf("") }
     var searchExpanded by remember(currentTab, account) { mutableStateOf(false) }
+    val searchFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val searchKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun collapseSearch() {
+        searchExpanded = false
+        searchFocusManager.clearFocus()
+        searchKeyboard?.hide()
+    }
     // Runtime 页面额外支持 tag 过滤
     var selectedTag by remember { mutableStateOf<String?>(null) }
     // 设置"日志查看切换"开启时,所有类目日志都按轮次聚合(每轮一格);
@@ -706,7 +713,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                                 Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = { searchExpanded = false }) {
+                                IconButton(onClick = { collapseSearch() }) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                         contentDescription = "收拢搜索",
@@ -717,6 +724,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
                                     modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                    onKeyboardDismiss = { collapseSearch() },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Search,
@@ -1384,6 +1392,13 @@ fun CrystalSearchBar(
     onCollapse: () -> Unit,
     statusBars: Boolean = true,
 ) {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun collapse() {
+        onCollapse()
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1398,7 +1413,7 @@ fun CrystalSearchBar(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onCollapse) {
+            IconButton(onClick = { collapse() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "收拢搜索",
@@ -1409,6 +1424,7 @@ fun CrystalSearchBar(
                 value = query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.weight(1f).padding(end = 12.dp),
+                onKeyboardDismiss = { collapse() },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.Search,

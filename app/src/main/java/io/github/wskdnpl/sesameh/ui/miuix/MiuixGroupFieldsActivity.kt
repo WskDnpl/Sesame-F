@@ -460,6 +460,7 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
                 SearchTopBar(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
+                    autoFocus = initialQuery.isNullOrEmpty(),
                     onCollapse = {
                         searchExpanded = false
                         searchQuery = ""
