@@ -608,7 +608,8 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                     onCollapse = {
                         searchExpanded = false
                         searchQuery = ""
-                    }
+                    },
+                    resultCount = allHits.size
                 )
             } else {
                 LogTopBar(
@@ -662,9 +663,10 @@ fun SettingsContent(activity: MiuixSettingsActivity, userId: String?) {
                     // summary 展示「分组 · 模型」，跨模块同名字段也能区分
                     CardColumn {
                         hits.forEach { hit ->
-                            ArrowPreference(
+                            HighlightedArrowRow(
                                 title = SearchResultPolicy.title(hit.field.name, hit.field.code),
                                 summary = SearchResultPolicy.summary(hit.groupName, hit.modelName),
+                                query = query,
                                 onClick = { activity.openFieldHit(hit) }
                             )
                         }
@@ -983,15 +985,17 @@ fun FieldItem(
     onFieldChanged: (() -> Unit)? = null,
     onGlobalChanged: (() -> Unit)? = null,
     refreshKey: Int = 0,
-    initialExpanded: Boolean = false
+    initialExpanded: Boolean = false,
+    highlight: String = ""
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         FieldItemBody(field, onFieldChanged, onGlobalChanged, refreshKey, initialExpanded)
         // 字段说明统一在这里渲染；BOOLEAN 的说明由 SwitchPreference(summary) 承载，不重复
         val description = field.description
         if (field.type != "BOOLEAN" && !description.isNullOrBlank()) {
-            Text(
+            HighlightedText(
                 text = description,
+                query = highlight,
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp)

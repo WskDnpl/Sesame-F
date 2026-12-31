@@ -196,7 +196,11 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                 SearchTopBar(
                     query = query,
                     onQueryChange = { query = it },
-                    onCollapse = { searchExpanded = false }
+                    onCollapse = {
+                        searchExpanded = false
+                        query = ""
+                    },
+                    resultCount = shown?.size
                 )
             } else {
                 LogTopBar(
@@ -299,6 +303,7 @@ fun FriendStatsScreen(activity: MiuixFriendStatsActivity) {
                     items(items = shown, key = { it.id }) { fw ->
                         FriendRow(
                             fw = fw,
+                            highlight = query,
                             onClick = { activity.openFriendProfile(fw.id) },
                             onLongClick = { menuTarget = fw }
                         )
@@ -464,7 +469,7 @@ private fun SortChip(label: String, selected: Boolean, ascending: Boolean, onCli
 /** 好友行：点一下打开该好友的支付宝主页，长按弹出操作菜单。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FriendRow(fw: FriendWatch, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun FriendRow(fw: FriendWatch, highlight: String = "", onClick: () -> Unit, onLongClick: () -> Unit) {
     // 列表行也走统一玻璃卡片；不画投影，避免 LazyColumn 按项裁剪后留下暗色残边
     GlassCardColumn(showShadow = false) {
         Row(
@@ -475,10 +480,14 @@ private fun FriendRow(fw: FriendWatch, onClick: () -> Unit, onLongClick: () -> U
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.fillMaxWidth()) {
-                Text(
+                HighlightedText(
                     text = fw.name,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    query = highlight,
+                    style = androidx.compose.ui.text.TextStyle(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onBackground
+                    ),
                     color = MiuixTheme.colorScheme.onBackground
                 )
                 Spacer(Modifier.height(4.dp))

@@ -1403,7 +1403,8 @@ private fun AccountDropdown(
     onClick: () -> Unit,
     borderless: Boolean = false,
     noBackground: Boolean = false,
-    compact: Boolean = false
+    compact: Boolean = false,
+    labelColor: Color? = null
 ) {
     Row(
         modifier
@@ -1417,7 +1418,7 @@ private fun AccountDropdown(
         val typography = LocalThemeTypography.current
         BasicText(
             text = label,
-            style = themeStyle(typography.body, palette.textPrimary, FontWeight.Medium),
+            style = themeStyle(typography.body, labelColor ?: palette.textPrimary, FontWeight.Medium),
             modifier = if (compact) Modifier else Modifier.weight(1f),
             maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.Ellipsis
@@ -2010,7 +2011,8 @@ internal fun SesameTreeAccountDropdown(
             onClick = onClick,
             borderless = true,
             noBackground = true,
-            compact = true
+            compact = true,
+            labelColor = palette.textMuted
         )
     }
 }

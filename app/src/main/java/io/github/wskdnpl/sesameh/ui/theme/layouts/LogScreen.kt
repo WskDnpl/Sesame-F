@@ -97,6 +97,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -360,6 +361,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
     val searchKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     fun collapseSearch() {
         searchExpanded = false
+        searchQuery = ""
         searchFocusManager.clearFocus()
         searchKeyboard?.hide()
     }
@@ -405,6 +407,15 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         if (searchQuery.isBlank()) runEntries
         else runEntries.filter { run ->
             run.entries.any {
+                (it.tag?.contains(searchQuery, ignoreCase = true) == true) ||
+                        it.body.contains(searchQuery, ignoreCase = true)
+            }
+        }
+    }
+    val searchMatchCount = remember(filteredRuns, searchQuery) {
+        if (searchQuery.isBlank()) 0
+        else filteredRuns.sumOf { run ->
+            run.entries.count {
                 (it.tag?.contains(searchQuery, ignoreCase = true) == true) ||
                         it.body.contains(searchQuery, ignoreCase = true)
             }
@@ -651,7 +662,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                             }
                         ) { index, item ->
                             when (item) {
-                                is LogEntry -> LogEntryCard(item)
+                                is LogEntry -> LogEntryCard(item, highlight = searchQuery)
                                 is LogRunEntry -> RunEntryCard(
                                     run = item,
                                     selectedTag = selectedTag,
@@ -724,7 +735,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
                                     modifier = Modifier.weight(1f).padding(end = 12.dp),
-                                    onKeyboardDismiss = { collapseSearch() },
+                                    resultCount = searchMatchCount,
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Search,
@@ -1051,7 +1062,7 @@ private fun logVerboseNote(text: String): String {
 
 /** 参照 GR 的记录页：左侧时间 + 中间圆点竖线 + 右侧正文；封禁/失败等错误行会整行淡红高亮。 */
 @Composable
-fun LogTimelineRow(entry: LogEntry) {
+fun LogTimelineRow(entry: LogEntry, highlight: String = "") {
     val tone = logEntryTone(entry.body)
     val dotColor = when (tone) {
         LogEntryTone.ERROR -> CrystalTheme.colorScheme.error
@@ -1099,12 +1110,32 @@ fun LogTimelineRow(entry: LogEntry) {
             // 详细模式：给术语补一句白话说明，省得看不懂「熔断/无响应」到底是不是故障
             val verbose = AppConfig.INSTANCE.logVerboseDetail ?: true
             val note = remember(entry.body, verbose) { if (verbose) logVerboseNote(entry.body) else "" }
-            Text(
-                text = if (note.isEmpty()) entry.body else entry.body + " " + note,
+            val bodyColor = CrystalTheme.colorScheme.onBackground
+            val mark = if (highlight.isBlank()) androidx.compose.ui.text.SpanStyle()
+            else androidx.compose.ui.text.SpanStyle(
+                color = CrystalTheme.colorScheme.primary,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                background = CrystalTheme.colorScheme.primary.copy(alpha = 0.22f)
+            )
+            val body = androidx.compose.ui.text.buildAnnotatedString {
+                appendHighlighted(entry.body, highlight, androidx.compose.ui.text.SpanStyle(color = bodyColor), mark)
+                if (note.isNotEmpty()) {
+                    withStyle(
+                        androidx.compose.ui.text.SpanStyle(color = androidx.compose.ui.graphics.Color(0xFFB8B8B8))
+                    ) {
+                        append(' ')
+                        append(note)
+                    }
+                }
+            }
+            androidx.compose.foundation.text.BasicText(
+                text = body,
                 modifier = Modifier.fillMaxWidth(),
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                color = CrystalTheme.colorScheme.onBackground
+                style = androidx.compose.ui.text.TextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    color = bodyColor
+                )
             )
         }
     }
@@ -1112,13 +1143,13 @@ fun LogTimelineRow(entry: LogEntry) {
 
 /** 单条日志卡片沿用统一时间轴格式。 */
 @Composable
-fun LogEntryCard(entry: LogEntry) {
+fun LogEntryCard(entry: LogEntry, highlight: String = "") {
     val scheme = CrystalTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
     Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)
         .background(scheme.surfaceContainer.copy(alpha = .92f), shape)
         .border(.8.dp, scheme.primary.copy(alpha = .08f), shape).padding(vertical = 6.dp)) {
-        LogTimelineRow(entry)
+        LogTimelineRow(entry, highlight)
     }
 }
 
@@ -1231,7 +1262,7 @@ fun RunEntryCard(
         if (expanded) {
             Spacer(Modifier.height(4.dp))
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                for (entry in shown) LogTimelineRow(entry)
+                for (entry in shown) LogTimelineRow(entry, highlight = searchQuery)
             }
         }
     }
@@ -1391,6 +1422,7 @@ fun CrystalSearchBar(
     onQueryChange: (String) -> Unit,
     onCollapse: () -> Unit,
     statusBars: Boolean = true,
+    resultCount: Int? = null,
 ) {
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -1424,7 +1456,7 @@ fun CrystalSearchBar(
                 value = query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.weight(1f).padding(end = 12.dp),
-                onKeyboardDismiss = { collapse() },
+                resultCount = resultCount,
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.Search,

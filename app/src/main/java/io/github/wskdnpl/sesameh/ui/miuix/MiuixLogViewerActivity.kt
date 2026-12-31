@@ -556,6 +556,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
     val searchKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     fun collapseSearch() {
         searchExpanded = false
+        searchQuery = ""
         searchFocusManager.clearFocus()
         searchKeyboard?.hide()
     }
@@ -607,6 +608,16 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
         if (searchQuery.isBlank()) runEntries
         else runEntries.filter { run ->
             run.entries.any {
+                (it.tag?.contains(searchQuery, ignoreCase = true) == true) ||
+                        it.matchesBody(searchQuery)
+            }
+        }
+    }
+    // 搜索命中条数：与 RunEntryCard 的逐条过滤口径一致
+    val searchMatchCount = remember(filteredRuns, searchQuery) {
+        if (searchQuery.isBlank()) 0
+        else filteredRuns.sumOf { run ->
+            run.entries.count {
                 (it.tag?.contains(searchQuery, ignoreCase = true) == true) ||
                         it.matchesBody(searchQuery)
             }
@@ -881,7 +892,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                                         if (account != null && account != previous) {
                                             AccountHeader(item.accountTitle ?: account, showDivider = index + 1 < displayList.size)
                                         }
-                                        LogEntryCard(item, showIcon = !compactLog)
+                                        LogEntryCard(item, showIcon = !compactLog, highlight = searchQuery)
                                     }
                                 }
                                 is LogRunEntry -> RunEntryCard(
@@ -958,7 +969,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
                                     modifier = Modifier.weight(1f).padding(end = 12.dp),
-                                    onKeyboardDismiss = { collapseSearch() },
+                                    resultCount = searchMatchCount,
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Search,
@@ -1638,7 +1649,7 @@ private fun splitLogLine(body: String, tag: String?, showIcon: Boolean = true): 
  * 级别只由分隔圆点的颜色表达，时间与正文始终保持正常文字色，不做整片飘红。
  */
 @Composable
-fun LogTimelineRow(entry: LogEntry, showIcon: Boolean = true) {
+fun LogTimelineRow(entry: LogEntry, showIcon: Boolean = true, highlight: String = "") {
     val tone = logEntryTone(entry.body)
     val dotColor = when (tone) {
         LogEntryTone.ERROR -> Color(0xFFFF3B30)
@@ -1668,14 +1679,19 @@ fun LogTimelineRow(entry: LogEntry, showIcon: Boolean = true) {
             append(' ')
         }
     }
-    val line = remember(parts, bodyColor, showIcon, note) {
+    val highlightPrimary = MiuixTheme.colorScheme.primary
+    val line = remember(parts, bodyColor, showIcon, note, highlight, highlightPrimary) {
         buildAnnotatedString {
+            val mark = if (highlight.isBlank()) SpanStyle() else SpanStyle(
+                color = highlightPrimary,
+                fontWeight = FontWeight.Bold,
+                background = highlightPrimary.copy(alpha = 0.22f)
+            )
+            val base = SpanStyle(color = bodyColor)
             // 模块名一律占满四列：四字名不加空格直接接图标，短名才补，图标列因此不会左右晃
             val title = parts.title
             if (title != null) {
-                withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = bodyColor)) {
-                    append(title)
-                }
+                appendHighlighted(title, highlight, base + SpanStyle(fontWeight = FontWeight.Medium), mark)
                 // 去掉图标的行不再补满四列，文字直接顺位接上，不留空档
                 if (showIcon && title.length < LOG_TITLE_COLUMN) {
                     append("\u3000".repeat(LOG_TITLE_COLUMN - title.length))
@@ -1686,7 +1702,7 @@ fun LogTimelineRow(entry: LogEntry, showIcon: Boolean = true) {
             append(parts.icon)
             if (parts.text.isNotEmpty()) {
                 append(' ')
-                append(parts.text)
+                appendHighlighted(parts.text, highlight, base, mark)
             }
             if (note.isNotEmpty()) {
                 withStyle(SpanStyle(color = Color(0xFFB8B8B8))) {
@@ -1722,8 +1738,8 @@ fun LogTimelineRow(entry: LogEntry, showIcon: Boolean = true) {
 
 /** 单条日志卡片沿用统一时间轴格式。 */
 @Composable
-fun LogEntryCard(entry: LogEntry, showIcon: Boolean = true) {
-    LogTimelineRow(entry, showIcon)
+fun LogEntryCard(entry: LogEntry, showIcon: Boolean = true, highlight: String = "") {
+    LogTimelineRow(entry, showIcon, highlight)
 }
 
 /** 账号分组标题：切换账号时插一条分割线，组内每行不再重复 [账号N]。 */
@@ -1870,7 +1886,7 @@ fun RunEntryCard(
                     if (account != null) {
                         lastAccount = account
                     }
-                    LogTimelineRow(entry, showIcon)
+                    LogTimelineRow(entry, showIcon, highlight = searchQuery)
                 }
             }
         }
@@ -2082,10 +2098,11 @@ fun SearchTopBar(
     onCollapse: () -> Unit,
     statusBars: Boolean = true,
     autoFocus: Boolean = true,
+    resultCount: Int? = null,
 ) {
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    // 一次收拢：先退出搜索态（让监听及时销毁），再清焦点并隐藏键盘
+    // 点 < 主动收拢时一并清焦点、隐藏键盘；系统返回键只收键盘，再按一次才由页面收拢搜索
     fun collapse() {
         onCollapse()
         focusManager.clearFocus()
@@ -2116,7 +2133,7 @@ fun SearchTopBar(
                 onValueChange = onQueryChange,
                 modifier = Modifier.weight(1f).padding(end = 12.dp),
                 autoFocus = autoFocus,
-                onKeyboardDismiss = { collapse() },
+                resultCount = resultCount,
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.Search,

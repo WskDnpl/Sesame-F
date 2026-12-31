@@ -117,7 +117,11 @@ fun FriendCleanupScreen(activity: MiuixFriendCleanupActivity) {
                 SearchTopBar(
                     query = query,
                     onQueryChange = { query = it },
-                    onCollapse = { searchExpanded = false }
+                    onCollapse = {
+                        searchExpanded = false
+                        query = ""
+                    },
+                    resultCount = shownPending?.size
                 )
             } else {
                 LogTopBar(
@@ -170,16 +174,24 @@ fun FriendCleanupScreen(activity: MiuixFriendCleanupActivity) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.fillMaxWidth()) {
-                                    Text(
+                                    HighlightedText(
                                         text = item.name.ifBlank { item.displayName },
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        query = query,
+                                        style = androidx.compose.ui.text.TextStyle(
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiuixTheme.colorScheme.onBackground
+                                        ),
                                         color = MiuixTheme.colorScheme.onBackground
                                     )
                                     Spacer(Modifier.height(5.dp))
-                                    Text(
+                                    HighlightedText(
                                         text = "删除原因: ${item.reasons.ifBlank { "达到清理条件" }}",
-                                        fontSize = 13.sp,
+                                        query = query,
+                                        style = androidx.compose.ui.text.TextStyle(
+                                            fontSize = 13.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        ),
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                     Spacer(Modifier.height(3.dp))

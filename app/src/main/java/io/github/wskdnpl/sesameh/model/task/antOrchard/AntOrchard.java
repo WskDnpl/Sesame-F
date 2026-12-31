@@ -476,13 +476,12 @@ public class AntOrchard extends ModelTask {
             if (receiveOrchardGameStay.getValue()) {
                 AntOrchardGameStayTask.execute();
             }
-            // 自动收果树/种果树
+            // 自动收果树/种果树：先查当前果树状态，种成了才走收获，否则只记录当前进度
             if (checkStopped("自动收获")) {
                 return;
             }
             if (Boolean.TRUE.equals(orchardAutoHarvest.getValue())) {
-                AntOrchardAutoHarvest.harvest(Boolean.TRUE.equals(orchardAutoPlant.getValue()),
-                        autoPlantSeedSource(), autoPlantSeedCodes());
+                checkHarvestByCurrentTree();
             }
             // 限时挑战：子任务含施肥，放在主施肥之后用剩下的次数
             if (checkStopped("限时挑战")) {
@@ -1995,6 +1994,52 @@ public class AntOrchard extends ModelTask {
             }
         } catch (Throwable t) {
             Log.err(TAG, "handleTaoBaoData err:", t);
+        }
+    }
+
+    /**
+     * 自动收获前置判断：只检索当前果树状态，不再每轮都去「已种成」记录里翻找。
+     * <p>当前 canExchange=true（果树已种成可兑换）才执行收获与后续种植；
+     * 否则仅输出当前果树阶段与进度，不拉种成列表、不打开兑换页兜底。
+     */
+    private void checkHarvestByCurrentTree() {
+        try {
+            JSONObject jo = new JSONObject(AntOrchardRpcCall.orchardIndex());
+            if (!MessageUtil.checkResultCode(TAG, jo)) {
+                Log.farm("农场收获🌳当前果树状态查询失败，跳过收获");
+                return;
+            }
+            String taobaoDataStr = jo.optString("taobaoData", "");
+            if (taobaoDataStr.isEmpty() || "null".equals(taobaoDataStr)) {
+                Log.farm("农场收获🌳无当前果树状态，跳过收获");
+                return;
+            }
+            JSONObject gameInfo = new JSONObject(taobaoDataStr).optJSONObject("gameInfo");
+            JSONObject plantInfo = gameInfo == null ? null : gameInfo.optJSONObject("plantInfo");
+            if (plantInfo == null) {
+                Log.farm("农场收获🌳当前果树状态缺少 plantInfo，跳过收获");
+                return;
+            }
+            boolean canExchange = plantInfo.optBoolean("canExchange", false);
+            orchardCanExchange = canExchange;
+            JSONObject seedStage = plantInfo.optJSONObject("seedStage");
+            String seedName = seedStage == null ? "" : seedStage.optString("seedName", "");
+            String stageName = seedStage == null ? "" : seedStage.optString("stageName", "");
+            int stageLevel = seedStage == null ? -1 : seedStage.optInt("stageLevel", -1);
+            int stageMaxLevel = seedStage == null ? -1 : seedStage.optInt("stageMaxLevel", -1);
+            int currentProgress = seedStage == null ? -1 : seedStage.optInt("currentProgress", -1);
+            int totalProgress = seedStage == null ? -1 : seedStage.optInt("totalProgress", -1);
+            if (!canExchange) {
+                Log.farm("农场收获🌳当前果树未种成[" + seedName + "]" + stageName
+                        + "(" + Log.n(stageLevel) + "/" + Log.n(stageMaxLevel) + "级)进度"
+                        + Log.n(currentProgress) + "/" + Log.n(totalProgress) + "，不检索已种成记录");
+                return;
+            }
+            Log.farm("农场收获🌳当前果树已种成[" + seedName + "]，执行自动收获");
+            AntOrchardAutoHarvest.harvest(Boolean.TRUE.equals(orchardAutoPlant.getValue()),
+                    autoPlantSeedSource(), autoPlantSeedCodes());
+        } catch (Throwable t) {
+            Log.err(TAG, "checkHarvestByCurrentTree err:", t);
         }
     }
 

@@ -507,7 +507,8 @@ fun SelectionEditContent(
                     onCollapse = {
                         searchExpanded = false
                         searchQuery = ""
-                    }
+                    },
+                    resultCount = filteredOptions.size
                 )
             } else {
             LogTopBar(
@@ -716,38 +717,62 @@ fun SelectionEditContent(
                         items(count = sortedOptions.size, key = { idx -> sortedOptions[idx].id }) { idx ->
                             val opt = sortedOptions[idx]
                             val isChecked = sel.contains(opt.id)
+                            val title = opt.name + (blackListMarks[opt.id] ?: "")
+                            val toggle: (Boolean) -> Unit = { checked ->
+                                if (checked) {
+                                    sel = sel + opt.id
+                                    if (!counts.containsKey(opt.id)) {
+                                        counts = counts + (opt.id to (initialCounts[opt.id] ?: defaultCount))
+                                    }
+                                } else {
+                                    sel = sel - opt.id
+                                }
+                                dirty = true
+                            }
                             val preferenceRow: @Composable () -> Unit = {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                if (searchQuery.isNotBlank()) {
+                                    // 搜索结果用可高亮的自绘行，命中词一眼可见
                                     if (single) {
-                                        RadioButtonPreference(
-                                            title = opt.name + (blackListMarks[opt.id] ?: ""),
+                                        HighlightedRadioRow(
+                                            title = title,
                                             selected = isChecked,
+                                            query = searchQuery,
                                             onClick = {
                                                 sel = setOf(opt.id)
                                                 dirty = true
                                             }
                                         )
                                     } else {
-                                        CheckboxPreference(
-                                            title = opt.name + (blackListMarks[opt.id] ?: ""),
+                                        HighlightedCheckRow(
+                                            title = title,
                                             checked = isChecked,
-                                            onCheckedChange = { checked ->
-                                                if (checked) {
-                                                    sel = sel + opt.id
-                                                    if (!counts.containsKey(opt.id)) {
-                                                        counts = counts + (opt.id to (initialCounts[opt.id] ?: defaultCount))
-                                                    }
-                                                } else {
-                                                    sel = sel - opt.id
-                                                }
-                                                dirty = true
-                                            }
+                                            query = searchQuery,
+                                            onCheckedChange = toggle
                                         )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (single) {
+                                            RadioButtonPreference(
+                                                title = title,
+                                                selected = isChecked,
+                                                onClick = {
+                                                    sel = setOf(opt.id)
+                                                    dirty = true
+                                                }
+                                            )
+                                        } else {
+                                            CheckboxPreference(
+                                                title = title,
+                                                checked = isChecked,
+                                                onCheckedChange = toggle
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1044,12 +1069,6 @@ private fun MemberBenefitSearchDialog(
                 color = MiuixTheme.colorScheme.onBackground
             )
             Spacer(Modifier.height(12.dp))
-            LiquidGlassSearchField(
-                value = query,
-                onValueChange = { query = it; chosenId = null },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(12.dp))
             val keyword = query.trim()
             val candidates = remember(keyword, options) {
                 if (keyword.isEmpty()) {
@@ -1061,6 +1080,13 @@ private fun MemberBenefitSearchDialog(
                     }
                 }
             }
+            LiquidGlassSearchField(
+                value = query,
+                onValueChange = { query = it; chosenId = null },
+                modifier = Modifier.fillMaxWidth(),
+                resultCount = candidates.size
+            )
+            Spacer(Modifier.height(12.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -1097,9 +1123,10 @@ private fun MemberBenefitSearchDialog(
                                     }
                                     .padding(horizontal = 8.dp, vertical = 9.dp)
                             ) {
-                                Text(
+                                HighlightedText(
                                     text = name,
-                                    fontSize = 14.sp,
+                                    query = keyword,
+                                    style = MiuixTheme.textStyles.body2.copy(fontSize = 14.sp),
                                     color = MiuixTheme.colorScheme.onBackground,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis

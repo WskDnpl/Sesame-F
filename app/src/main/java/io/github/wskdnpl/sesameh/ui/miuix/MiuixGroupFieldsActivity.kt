@@ -454,52 +454,6 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
     // 带 initialQuery 进来时（二级页搜索结果跳转）直接以它为初始值，进页面即过滤并展开
     var searchQuery by rememberSaveable { mutableStateOf(initialQuery ?: "") }
     var searchExpanded by rememberSaveable { mutableStateOf(!initialQuery.isNullOrEmpty()) }
-    Scaffold(
-        topBar = {
-            if (searchExpanded) {
-                SearchTopBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    autoFocus = initialQuery.isNullOrEmpty(),
-                    onCollapse = {
-                        searchExpanded = false
-                        searchQuery = ""
-                    }
-                )
-            } else {
-                LogTopBar(
-                    title = group.getName(),
-                    onBack = { activity.saveAndFinish() },
-                    onExecute = onExecute,
-                    actions = {
-                        // 单模型分组没有小节标题，入口仍放顶栏；多模型分组的模块入口在各小节标题行
-                        val pageUrl = alipayPageForGroup(group)
-                            ?: Model.getGroupModelConfig(group).values.singleOrNull()
-                                ?.let { alipayPageForModel(it.getCode()) }
-                        pageUrl?.let { url ->
-                            top.yukonga.miuix.kmp.basic.IconButton(
-                                onClick = { openAlipayPage(activity, url) }
-                            ) {
-                                top.yukonga.miuix.kmp.basic.Icon(
-                                    imageVector = OpenInAppIcon,
-                                    contentDescription = "打开支付宝" + group.getName(),
-                                    tint = MiuixTheme.colorScheme.onBackground
-                                )
-                            }
-                        }
-                        top.yukonga.miuix.kmp.basic.IconButton(onClick = { searchExpanded = true }) {
-                            top.yukonga.miuix.kmp.basic.Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = "展开搜索",
-                                tint = MiuixTheme.colorScheme.onBackground
-                            )
-                        }
-                    }
-                )
-            }
-        },
-        containerColor = glassPageContainerColor()
-    ) { padding ->
         // 按分区（Header）归组：一个分组 = 一张 CardColumn（四角 16dp 圆角、行无缝），
         // 与一级页「一张卡里排多行」完全一致；行作为 Card 的子项，背景/裁剪/按压观感都由它负责。
         // 注意：必须在这里算（@Composable 上下文），不能放进 LazyColumn 的 content lambda
@@ -547,6 +501,53 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
                 }
             chunked
         }
+    Scaffold(
+        topBar = {
+            if (searchExpanded) {
+                SearchTopBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    autoFocus = initialQuery.isNullOrEmpty(),
+                    onCollapse = {
+                        searchExpanded = false
+                        searchQuery = ""
+                    },
+                    resultCount = sections.sumOf { it.fields.size }
+                )
+            } else {
+                LogTopBar(
+                    title = group.getName(),
+                    onBack = { activity.saveAndFinish() },
+                    onExecute = onExecute,
+                    actions = {
+                        // 单模型分组没有小节标题，入口仍放顶栏；多模型分组的模块入口在各小节标题行
+                        val pageUrl = alipayPageForGroup(group)
+                            ?: Model.getGroupModelConfig(group).values.singleOrNull()
+                                ?.let { alipayPageForModel(it.getCode()) }
+                        pageUrl?.let { url ->
+                            top.yukonga.miuix.kmp.basic.IconButton(
+                                onClick = { openAlipayPage(activity, url) }
+                            ) {
+                                top.yukonga.miuix.kmp.basic.Icon(
+                                    imageVector = OpenInAppIcon,
+                                    contentDescription = "打开支付宝" + group.getName(),
+                                    tint = MiuixTheme.colorScheme.onBackground
+                                )
+                            }
+                        }
+                        top.yukonga.miuix.kmp.basic.IconButton(onClick = { searchExpanded = true }) {
+                            top.yukonga.miuix.kmp.basic.Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = "展开搜索",
+                                tint = MiuixTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
+                )
+            }
+        },
+        containerColor = glassPageContainerColor()
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -628,7 +629,8 @@ fun GroupFieldsContent(activity: MiuixGroupFieldsActivity, userId: String?, grou
                                         { value: Boolean -> enableStates[fieldRow.modelCode] = value }
                                     } else {
                                         null
-                                    }
+                                    },
+                                    highlight = searchQuery
                                 )
                             }
                         }
@@ -667,7 +669,8 @@ private fun GroupFieldRow(
     row: GroupFieldsRow.Field,
     onDependencyChanged: (() -> Unit)?,
     initialExpanded: Boolean = false,
-    onEnableChanged: ((Boolean) -> Unit)? = null
+    onEnableChanged: ((Boolean) -> Unit)? = null,
+    highlight: String = ""
 ) {
     // 不再自己画背景：行的容器由外层 CardColumn（= 库的 Card）统一负责，
     // 与一级页一样是「一张卡里排多行」，行的左右缩进交给行自身的 insideMargin
@@ -678,18 +681,20 @@ private fun GroupFieldRow(
         when (field.type) {
             "ACCOUNT_LIST" -> {
                 // 账号顺序有专门的编辑页（上下移动 + 保存），不在通用字段渲染里处理
-                ArrowPreference(
+                HighlightedArrowRow(
                     title = field.name ?: "",
                     summary = accountOrderSummary(),
+                    query = highlight,
                     onClick = {
                         activity.startActivity(Intent(activity, MiuixAccountOrderActivity::class.java))
                     }
                 )
             }
             "SELECT", "SELECT_ONE", "SELECT_AND_COUNT", "SELECT_AND_COUNT_ONE" -> {
-                ArrowPreference(
+                HighlightedArrowRow(
                     title = field.name ?: "",
                     summary = field.description,
+                    query = highlight,
                     onClick = {
                         activity.startActivity(
                             Intent(activity, MiuixSelectionEditActivity::class.java).apply {
@@ -712,7 +717,8 @@ private fun GroupFieldRow(
                         onEnableChanged?.invoke(field.value as? Boolean ?: true)
                     },
                     onGlobalChanged = { activity.globalChanged = true },
-                    initialExpanded = initialExpanded
+                    initialExpanded = initialExpanded,
+                    highlight = highlight
                 )
             }
         }
