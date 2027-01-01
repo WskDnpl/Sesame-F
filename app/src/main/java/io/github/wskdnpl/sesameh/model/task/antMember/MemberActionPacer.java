@@ -61,6 +61,7 @@ public final class MemberActionPacer {
     private int seq;
     private int consecutiveFailures;
     private long lastAt = Long.MIN_VALUE;
+    private long nextReservedAt = Long.MIN_VALUE;
     private StopReason stopReason = StopReason.NONE;
 
     public MemberActionPacer() {
@@ -82,6 +83,7 @@ public final class MemberActionPacer {
         seq = 0;
         consecutiveFailures = 0;
         lastAt = Long.MIN_VALUE;
+        nextReservedAt = Long.MIN_VALUE;
         stopReason = StopReason.NONE;
     }
 
@@ -98,6 +100,16 @@ public final class MemberActionPacer {
         }
         long nextAllowed = lastAt + intervalFor(seq);
         return Math.max(0L, nextAllowed - nowMillis);
+    }
+
+    /** 原子预约请求时隙，调用方必须在真正发请求前等待返回的延迟。 */
+    public synchronized long reserveDelayBeforeNext(long nowMillis) {
+        if (PerformanceMode.isCooldownOff()) return 0L;
+        long slot = nextReservedAt == Long.MIN_VALUE ? nowMillis : Math.max(nowMillis, nextReservedAt);
+        long delay = Math.max(0L, slot - nowMillis);
+        nextReservedAt = slot + intervalFor(seq++);
+        lastAt = slot;
+        return delay;
     }
 
     /** 本次序号的请求间隔（含抖动），供埋点/测试观察。 */
