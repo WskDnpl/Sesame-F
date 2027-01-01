@@ -132,6 +132,16 @@ public final class MemberRequestGate {
         return guard.tryRequest();
     }
 
+    /** 只预检请求资格，不消耗轮内预算或 key 尝试次数。 */
+    public boolean canTryRequest(String key, int maxAttempts) {
+        return guard.canTryRequest(scope, key, maxAttempts);
+    }
+
+    /** 原子预约下一请求时隙；调用方在发请求前按返回值等待。 */
+    public long reserveDelayBeforeNext(long nowMillis) {
+        return PerformanceMode.isCooldownOff() ? 0L : pacer.reserveDelayBeforeNext(nowMillis);
+    }
+
     /** 按本闸门 scope + key 限制本轮尝试次数（默认 3 次）并计预算。 */
     public boolean tryRequest(String key) {
         return guard.tryRequest(scope, key);

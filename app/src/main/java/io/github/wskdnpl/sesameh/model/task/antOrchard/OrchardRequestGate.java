@@ -27,7 +27,7 @@ import io.github.wskdnpl.sesameh.util.TimeUtil;
  *       （{@code orchard.*}），落盘 {@code orchard_daily_budget.json}；</li>
  *   <li>节拍：最小间隔 350ms + 250ms 稳定抖动；调用点原有的停留/间隔由 {@link #pause(long)} 补足；</li>
  *   <li>循环守卫：单轮 800 次请求上限、同 key 尝试上限（施肥/乐园/抽奖放宽，收成/其它收紧）；</li>
- *   <li>熔断：连续 3 次失败、风控（1009）、繁忙（102）、终态（参数非法/活动结束）立即停；</li>
+ *   <li>熔断：风控（1009）立即停；连续失败（含繁忙 102）达到 3 次才停；终态/不支持只跳过当前项；</li>
  *   <li>结果分级：{@link #classify(JSONObject)} 兼容农场的 {@code success/resultCode=100/code=100000000}
  *       口径；「已领取/已领完/今日上限/已参与/未中奖/次数上限」等幂等或额度类按收尾处理
  *       （映射为 ALREADY_DONE），不熔断整轮——农场一轮里几十个任务/好友/活动各有自己的次数上限，
@@ -50,8 +50,15 @@ public final class OrchardRequestGate {
     /** 同 key 单轮最多尝试次数（默认值；分类放宽/收紧见 {@link #maxAttemptsFor(String)}）。 */
     private static final int DEFAULT_MAX_ATTEMPTS_PER_KEY = 6;
 
-    /** 全局闸门：单进程单实例，跨轮由 {@link #beginRound()} 重置。 */
-    private static final MemberRequestGate GATE = new MemberRequestGate(
+    /** 跨执行线程共享的节拍器；不随某个入口 beginRound 重置。 */
+    private static final MemberActionPacer GLOBAL_PACER =
+            new MemberActionPacer(Integer.MAX_VALUE, MIN_INTERVAL_MS, JITTER_MS, MAX_CONSECUTIVE_FAILURES);
+
+    /** 每个执行线程独立持有一轮闸门，避免不同入口互相重置熔断状态。 */
+    private static final ThreadLocal<MemberRequestGate> GATE = ThreadLocal.withInitial(OrchardRequestGate::newGate);
+
+    private static MemberRequestGate newGate() {
+        return new MemberRequestGate(
             "antOrchard",
             new MemberActionPacer(MAX_ROUND_REQUESTS, MIN_INTERVAL_MS, JITTER_MS, MAX_CONSECUTIVE_FAILURES),
             new MemberLoopGuard(MAX_ROUND_REQUESTS, 20, DEFAULT_MAX_ATTEMPTS_PER_KEY,
@@ -60,19 +67,24 @@ public final class OrchardRequestGate {
             null,
             // 开园检查是芭芭农场唯一入口：被预算拦下时 run() 直接返回，整轮 0 秒结束
             new java.util.HashSet<>(java.util.Collections.singletonList("com.alipay.antfarm.orchardIndex")));
+    }
+
+    private static MemberRequestGate gate() {
+        return GATE.get();
+    }
 
     private OrchardRequestGate() {
     }
 
     /** 每轮开头调用：重置节拍与守卫，并校验业务日预算。 */
     public static void beginRound() {
-        GATE.beginRound();
+        gate().beginRound();
         OrchardBudget.roll();
     }
 
     /** 当前是否已熔断（风控 / 上限 / 连续失败 / 单轮预算耗尽）。 */
     public static boolean isStopped() {
-        return GATE.isStopped();
+        return gate().isStopped();
     }
 
     /**
@@ -82,9 +94,19 @@ public final class OrchardRequestGate {
      * @param category {@code MemberActionBudget.CAT_ORCHARD_*} 分类
      */
     public static boolean allow(String key, String category) {
-        return !GATE.isStopped()
-                && GATE.tryRequest(key, maxAttemptsFor(category))
-                && (GATE.isCore(key, category) || GATE.consumeBudget(category));
+        final long wait;
+        synchronized (OrchardRequestGate.class) {
+            MemberRequestGate current = gate();
+            if (current.isStopped()) return false;
+            boolean core = current.isCore(key, category);
+            int maxAttempts = maxAttemptsFor(category);
+            if (!current.canTryRequest(key, maxAttempts)) return false;
+            if (!core && !current.consumeBudget(category)) return false;
+            if (!current.tryRequest(key, maxAttempts)) return false;
+            wait = GLOBAL_PACER.reserveDelayBeforeNext(System.currentTimeMillis());
+        }
+        if (wait > 0L) TimeUtil.sleep(wait);
+        return true;
     }
 
     /**
@@ -125,29 +147,29 @@ public final class OrchardRequestGate {
     /** 登记一次响应文本：解析后按 {@link #classify(JSONObject)} 分级；空响应按可重试。 */
     public static void record(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
-            GATE.record(MemberResultPolicy.Outcome.RETRYABLE);
+            gate().record(MemberResultPolicy.Outcome.RETRYABLE);
             return;
         }
         try {
-            GATE.record(classify(new JSONObject(raw)));
+            gate().record(classify(new JSONObject(raw)));
         } catch (Throwable t) {
-            GATE.record(MemberResultPolicy.Outcome.UNKNOWN);
+            gate().record(MemberResultPolicy.Outcome.UNKNOWN);
         }
     }
 
     /** 直接登记一次已解析响应（供子流程已持有 JSONObject 的调用点复用）。 */
     public static void record(JSONObject jo) {
-        GATE.record(classify(jo));
+        gate().record(classify(jo));
     }
 
     /** 直接按通用结果分级登记。 */
     public static void record(MemberResultPolicy.Outcome outcome) {
-        GATE.record(outcome);
+        gate().record(outcome);
     }
 
     /** 登记一次请求异常（网络 / 超时 / 解析失败等）：按可重试登记，连续异常同样熔断。 */
     public static void recordFailure() {
-        GATE.record(MemberResultPolicy.Outcome.RETRYABLE);
+        gate().record(MemberResultPolicy.Outcome.RETRYABLE);
     }
 
     /**
@@ -172,18 +194,18 @@ public final class OrchardRequestGate {
             return MemberResultPolicy.Outcome.ALREADY_DONE;
         }
         String all = textOf(jo).toUpperCase(Locale.ROOT);
-        if (all.contains("1009") || all.contains("风控") || all.contains("人气太旺")
+        if (hasBusinessCode(jo, "1009") || all.contains("风控") || all.contains("人气太旺")
                 || all.contains("验证后继续") || all.contains("安全验证") || all.contains("风险操作")
                 || all.contains("操作频繁") || all.contains("操作过于频繁")
                 || all.contains("账号异常") || all.contains("CAPTCHA")
                 || all.contains("CHEATING TRAFFIC")) {
             return MemberResultPolicy.Outcome.RISK_CONTROL;
         }
-        if (all.contains("400000040") || all.contains("不支持RPC") || all.contains("不支持rpc")
+        if (hasBusinessCode(jo, "400000040") || all.contains("不支持RPC") || all.contains("不支持rpc")
                 || all.contains("XRIVERNOTFOUND") || all.contains("RPC调用")) {
             return MemberResultPolicy.Outcome.UNSUPPORTED;
         }
-        if (all.contains("1004") || all.contains("INVALID_PARAM") || all.contains("PARAM_ERROR")
+        if (hasBusinessCode(jo, "1004") || all.contains("INVALID_PARAM") || all.contains("PARAM_ERROR")
                 || all.contains("参数非法") || all.contains("参数错误")
                 || all.contains("活动已结束") || all.contains("活动结束")
                 || all.contains("未开通") || all.contains("未注册") || all.contains("已下架")
@@ -193,7 +215,7 @@ public final class OrchardRequestGate {
             return MemberResultPolicy.Outcome.TERMINAL;
         }
         // 102 只认业务码精确值：文案里含 102 的数字会误判成繁忙，累计 3 次就熔断整轮
-        if (MemberResultPolicy.codeEquals(jo, "102") || all.contains("SYSTEM_BUSY") || all.contains("服务器正在开小差")
+        if (hasBusinessCode(jo, "102") || all.contains("SYSTEM_BUSY") || all.contains("服务器正在开小差")
                 || all.contains("服务器开小差") || all.contains("系统繁忙") || all.contains("服务繁忙")
                 || all.contains("系统拥挤") || all.contains("开小差")) {
             return MemberResultPolicy.Outcome.SERVER_BUSY;
@@ -211,17 +233,30 @@ public final class OrchardRequestGate {
                 || all.contains("次数上限") || all.contains("次数已用完") || all.contains("次数不足")
                 || all.contains("每日上限") || all.contains("领取上限") || all.contains("超过上限")
                 || all.contains("库存不足") || all.contains("未中奖") || all.contains("今日次数")
-                || all.contains("H54") || all.contains("602")) {
+                || hasBusinessCode(jo, "H54", "602")) {
             return MemberResultPolicy.Outcome.ALREADY_DONE;
         }
         if (all.contains("TIMEOUT") || all.contains("NETWORK") || all.contains("SYSTEM_ERROR")
-                || MemberResultPolicy.codeEquals(jo, "3000", "500", "502", "503", "504") || all.contains("网络")
+                || hasBusinessCode(jo, "3000", "500", "502", "503", "504") || all.contains("网络")
                 || all.contains("超时") || all.contains("系统异常") || all.contains("系统出错")
                 || all.contains("并发") || all.contains("稍后再试") || all.contains("稍后重试")
                 || all.contains("请稍后")) {
             return MemberResultPolicy.Outcome.RETRYABLE;
         }
         return MemberResultPolicy.Outcome.UNKNOWN;
+    }
+
+    /** 仅在结构化业务码字段中做精确匹配，绝不对拼接文案做数字子串判断。 */
+    private static boolean hasBusinessCode(JSONObject jo, String... codes) {
+        if (jo == null || codes == null) return false;
+        String[] fields = {"resultCode", "code", "errCode", "errorCode", "error", "errorTip", "orchardResultCode"};
+        for (String field : fields) {
+            String value = jo.optString(field, "").trim();
+            for (String code : codes) {
+                if (code != null && code.equals(value)) return true;
+            }
+        }
+        return false;
     }
 
     /** 文本形态分级（便于单测）。 */
@@ -289,30 +324,24 @@ public final class OrchardRequestGate {
         return sb.toString();
     }
 
-    /** 等待到下一次可请求（统一节拍）；已熔断时不等待。 */
+    /** 兼容旧调用点：统一节拍已由 allow() 在请求发出前预约，此处不再等待。 */
     public static void sleep() {
-        GATE.sleep();
+        // allow() 已在请求发出前预约全局时隙；响应后的旧式 sleep 不再重复等待。
     }
 
     /**
-     * 兼容原调用点的业务等待（任务停留 / 抽奖间隔 / 广告播放等）：先走统一节拍，再补足原有更大间隔；
+     * 兼容原调用点的业务等待（任务停留 / 抽奖间隔 / 广告播放等）：全局节拍已在 allow() 中预约；
      * 已熔断时立即返回，避免熔断后仍空等长时间。
      */
     public static void pause(long interval) {
-        if (GATE.isStopped()) {
+        if (gate().isStopped()) {
             return;
         }
-        long start = System.currentTimeMillis();
-        GATE.sleep();
-        long min = Math.max(interval, MIN_INTERVAL_MS);
-        long spent = System.currentTimeMillis() - start;
-        if (spent < min) {
-            TimeUtil.sleep(min - spent);
-        }
+        if (interval > 0L) TimeUtil.sleep(interval);
     }
 
     /** 熔断原因（日志用）：节拍器原因 / 循环守卫原因。 */
     public static String stopDetail() {
-        return GATE.pacerStopReason() + "/" + GATE.guardStopReason();
+        return gate().pacerStopReason() + "/" + gate().guardStopReason();
     }
 }

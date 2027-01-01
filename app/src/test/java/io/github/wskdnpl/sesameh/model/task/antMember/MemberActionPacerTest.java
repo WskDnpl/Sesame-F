@@ -40,6 +40,16 @@ public class MemberActionPacerTest {
     }
 
     @Test
+    public void concurrentReservationsReceiveDistinctRequestSlots() {
+        MemberActionPacer p = new MemberActionPacer(Integer.MAX_VALUE, 350L, 0L, 3);
+        assertEquals(0L, p.reserveDelayBeforeNext(1000L));
+        assertEquals(350L, p.reserveDelayBeforeNext(1000L));
+        assertEquals(700L, p.reserveDelayBeforeNext(1000L));
+        // 时间已经超过预约时隙后，不再产生多余等待。
+        assertEquals(0L, p.reserveDelayBeforeNext(3000L));
+    }
+
+    @Test
     public void successResetsConsecutiveFailures() {
         MemberActionPacer p = new MemberActionPacer(10, 0L, 0L, 3);
         assertTrue(p.record(MemberResultPolicy.Outcome.RETRYABLE, 1L));

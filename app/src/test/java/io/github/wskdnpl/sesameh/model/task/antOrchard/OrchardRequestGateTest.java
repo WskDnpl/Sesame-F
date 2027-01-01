@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import io.github.wskdnpl.sesameh.model.task.antMember.MemberActionBudget;
 import io.github.wskdnpl.sesameh.model.task.antMember.MemberResultPolicy;
 
@@ -27,6 +29,11 @@ public class OrchardRequestGateTest {
                 OrchardRequestGate.classify("{\"ret\":[\"SUCCESS::调用成功\"]}"));
         assertEquals(MemberResultPolicy.Outcome.RISK_CONTROL,
                 OrchardRequestGate.classify("{\"resultCode\":\"1009\"}"));
+        // 数字/业务码只是其它字段的子串时，不能误判为风控或终态。
+        assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
+                OrchardRequestGate.classify("{\"memo\":\"订单号1009已创建\"}"));
+        assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
+                OrchardRequestGate.classify("{\"memo\":\"参数1004已记录\"}"));
         assertEquals(MemberResultPolicy.Outcome.RISK_CONTROL,
                 OrchardRequestGate.classify("{\"memo\":\"验证后继续\"}"));
         assertEquals(MemberResultPolicy.Outcome.RISK_CONTROL,
@@ -57,6 +64,14 @@ public class OrchardRequestGateTest {
                 OrchardRequestGate.classify("{\"success\":false,\"resultCode\":\"H54\"}"));
         assertEquals(MemberResultPolicy.Outcome.ALREADY_DONE,
                 OrchardRequestGate.classify("{\"success\":false,\"errCode\":\"602\"}"));
+        assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
+                OrchardRequestGate.classify("{\"memo\":\"trace602abc\"}"));
+        assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
+                OrchardRequestGate.classify("{\"errorMsg\":\"task-1602-failed\"}"));
+        assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
+                OrchardRequestGate.classify("{\"resultCode\":\"1602\"}"));
+        assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
+                OrchardRequestGate.classify("{\"resultCode\":\"10090\"}"));
         assertEquals(MemberResultPolicy.Outcome.RETRYABLE,
                 OrchardRequestGate.classify("{\"resultCode\":\"3000\"}"));
         assertEquals(MemberResultPolicy.Outcome.RETRYABLE,
@@ -72,6 +87,24 @@ public class OrchardRequestGateTest {
                 OrchardRequestGate.classify("  "));
         assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
                 OrchardRequestGate.classify("not-json"));
+    }
+
+    @Test
+    public void concurrentEntryThreadsKeepIndependentCircuitState() throws Exception {
+        AtomicBoolean firstStopped = new AtomicBoolean(false);
+        Thread first = new Thread(() -> {
+            OrchardRequestGate.record(MemberResultPolicy.Outcome.RISK_CONTROL);
+            firstStopped.set(OrchardRequestGate.isStopped());
+        });
+        first.start();
+        first.join();
+        assertEquals(true, firstStopped.get());
+
+        AtomicBoolean secondStopped = new AtomicBoolean(true);
+        Thread second = new Thread(() -> secondStopped.set(OrchardRequestGate.isStopped()));
+        second.start();
+        second.join();
+        assertEquals(false, secondStopped.get());
     }
 
     @Test
