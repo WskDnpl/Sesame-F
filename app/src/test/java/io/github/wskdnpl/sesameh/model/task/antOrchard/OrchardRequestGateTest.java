@@ -68,6 +68,10 @@ public class OrchardRequestGateTest {
                 OrchardRequestGate.classify("{\"memo\":\"trace602abc\"}"));
         assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
                 OrchardRequestGate.classify("{\"errorMsg\":\"task-1602-failed\"}"));
+        assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
+                OrchardRequestGate.classify("{\"resultCode\":\"1602\"}"));
+        assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
+                OrchardRequestGate.classify("{\"resultCode\":\"10090\"}"));
         assertEquals(MemberResultPolicy.Outcome.RETRYABLE,
                 OrchardRequestGate.classify("{\"resultCode\":\"3000\"}"));
         assertEquals(MemberResultPolicy.Outcome.RETRYABLE,
