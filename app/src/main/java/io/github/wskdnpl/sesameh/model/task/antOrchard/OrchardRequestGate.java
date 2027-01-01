@@ -330,7 +330,7 @@ public final class OrchardRequestGate {
     }
 
     /**
-     * 兼容原调用点的业务等待（任务停留 / 抽奖间隔 / 广告播放等）：先走统一节拍，再补足原有更大间隔；
+     * 兼容原调用点的业务等待（任务停留 / 抽奖间隔 / 广告播放等）：全局节拍已在 allow() 中预约；
      * 已熔断时立即返回，避免熔断后仍空等长时间。
      */
     public static void pause(long interval) {
