@@ -70,7 +70,7 @@ public final class OrchardRequestGate {
     }
 
     private static MemberRequestGate gate() {
-        return gate().get();
+        return GATE.get();
     }
 
     private OrchardRequestGate() {
