@@ -129,30 +129,31 @@ public final class OrchardRequestAudit {
                         && gate.contains("if (MemberActionBudget.CAT_ORCHARD_HARVEST.equals(category)) {\n            return 40;"),
                 "闸门节拍/预算/尝试上限参数缺失、未按分类给同 key 上限（施肥 200 次与乐园/抽抽乐循环会被误熔断）"));
 
-        out.add(new Check("门控语义：熔断→同 key 尝试→分类预算；成功口径与上限类按收尾不熔断整轮",
-                gate.contains("return !GATE.isStopped()\n                && GATE.tryRequest(key, maxAttemptsFor(category))\n                && (GATE.isCore(key, category) || GATE.consumeBudget(category));")
+        out.add(new Check("门控语义：熔断→同 key 尝试→分类预算；结构化业务码精确识别成功/风控/终态与幂等收尾",
+                gate.contains("if (current.isStopped()) return false;")
+                        && gate.contains("if (!current.canTryRequest(key, maxAttempts)) return false;")
+                        && gate.contains("if (!core && !current.consumeBudget(category)) return false;")
+                        && gate.contains("if (!current.tryRequest(key, maxAttempts)) return false;")
+                        && gate.contains("wait = GLOBAL_PACER.reserveDelayBeforeNext(System.currentTimeMillis());")
                         && gate.contains("if (jo.optBoolean(\"success\", false) || jo.optBoolean(\"isSuccess\", false)) {")
-                        && gate.contains("if (\"100000000\".equals(jo.optString(\"code\", \"\").trim())) {")
-                        && gate.contains("if (\"0\".equals(jo.optString(\"errCode\", \"\").trim())) {")
-                        && gate.contains("if (jo.optBoolean(\"serverGuardReplay\", false)) {\n            return MemberResultPolicy.Outcome.ALREADY_DONE;\n        }")
-                        && gate.contains("all.contains(\"1009\")")
+                        && gate.contains("if (hasBusinessCode(jo, \"1009\")")
                         && gate.contains("all.contains(\"CHEATING TRAFFIC\")")
-                        && gate.contains("MemberResultPolicy.codeEquals(jo, \"102\")")
-                        && gate.contains("all.contains(\"400000040\")")
-                        && gate.contains("all.contains(\"1004\")")
+                        && gate.contains("if (hasBusinessCode(jo, \"400000040\")")
+                        && gate.contains("if (hasBusinessCode(jo, \"1004\")")
+                        && gate.contains("if (hasBusinessCode(jo, \"102\")")
                         && gate.contains("all.contains(\"已领取\") || all.contains(\"已领完\")")
                         && gate.contains("all.contains(\"今日上限\")")
-                        && gate.contains("all.contains(\"H54\") || all.contains(\"602\")")
-                        && gate.contains("public static void beginRound() {\n        GATE.beginRound();\n        OrchardBudget.roll();\n    }"),
-                "allow 顺序不对；或「已领取/今日上限」被误判为熔断整轮（会连带阻断同一轮的任务/好友/活动步骤）"));
+                        && gate.contains("hasBusinessCode(jo, \"H54\", \"602\")")
+                        && gate.contains("public static void beginRound() {\n        gate().beginRound();\n        OrchardBudget.roll();\n    }"),
+                "门控未按当前顺序执行，或结构化业务码精确分级、幂等收尾、轮次重置契约发生回归"));
 
-        out.add(new Check("暂停语义：先走统一节拍，再补足调用点更大的停留间隔；熔断后不再等待",
-                gate.contains("public static void pause(long interval) {\n        if (GATE.isStopped()) {\n            return;\n        }")
-                        && gate.contains("long start = System.currentTimeMillis();\n        GATE.sleep();")
-                        && gate.contains("long min = Math.max(interval, MIN_INTERVAL_MS);")
-                        && gate.contains("TimeUtil.sleep(min - spent);")
+        out.add(new Check("暂停语义：请求前预约全局节拍，保留业务等待；熔断后不再等待",
+                gate.contains("wait = GLOBAL_PACER.reserveDelayBeforeNext(System.currentTimeMillis());")
+                        && gate.contains("if (wait > 0L) TimeUtil.sleep(wait);")
+                        && gate.contains("public static void pause(long interval) {\n        if (gate().isStopped()) {\n            return;\n        }")
+                        && gate.contains("if (interval > 0L) TimeUtil.sleep(interval);")
                         && gate.contains("public static String stopDetail()"),
-                "pause 未走统一节拍、未尊重广告/任务停留间隔，或熔断后仍空等"));
+                "请求前未预约统一节拍、业务停留未保留，或熔断后仍等待"));
 
         out.add(new Check("RPC 统一入口：先门控再发请求，异常与结果都登记并节拍等待，拒绝返回空对象；仅存一处 requestString",
                 rpcCode.contains("if (!OrchardRequestGate.allow(requestKey(api, detail), category)) {\n            return \"{}\";\n        }")

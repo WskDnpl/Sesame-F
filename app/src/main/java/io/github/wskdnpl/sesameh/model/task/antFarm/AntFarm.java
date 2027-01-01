@@ -2100,12 +2100,28 @@ public class AntFarm extends ModelTask {
         if (!awardTroughFullThisRun) {
             awardOk += listFarmTask(TaskStatus.FINISHED);
         }
-        // 第一趟已确认槽满时领奖必被拒，但仍要把待做任务跑掉，不能连任务一起丢掉
-        int finishedNow = listFarmTask(TaskStatus.TODO);
-        // 本趟刚做完的任务，奖励同步领一次；没有新完成就不重复拉列表
-        if (finishedNow > 0 && !awardTroughFullThisRun) {
+        // 多档广告权益：每领到一档后，服务端会把同一任务重新置为 TODO 并推进 rightsTimes。
+        // 因此必须重新拉 TODO 列表继续下一档，不能只做「TODO → FINISHED → 领奖」一轮。
+        // 每轮都要求「本轮确实完成任务 + 至少成功领到一档」才继续；领奖失败、限流、
+        // 槽满或任务状态未推进都会立即停止，避免重复请求。上限只是异常数据的最后保护。
+        int finishedNow = 0;
+        final int maxRightsRounds = 20;
+        for (int round = 0; round < maxRightsRounds && !FarmRequestGate.isStopped(); round++) {
+            int completedThisRound = listFarmTask(TaskStatus.TODO);
+            if (completedThisRound <= 0) {
+                break;
+            }
+            finishedNow += completedThisRound;
+            if (awardTroughFullThisRun) {
+                break;
+            }
             FarmRequestGate.pause(1000);
-            awardOk += listFarmTask(TaskStatus.FINISHED);
+            int claimedThisRound = listFarmTask(TaskStatus.FINISHED);
+            awardOk += claimedThisRound;
+            if (claimedThisRound <= 0) {
+                // 没有确认领到奖励，就不能假定权益档位已推进。
+                break;
+            }
         }
         logFeedTaskSummary(finishedNow, awardOk);
     }
@@ -2631,7 +2647,8 @@ public class AntFarm extends ModelTask {
                 // 视频任务：普通申报接口做不了，必须把"观看行为"伪造出来（见 doVideoTask）。
                 // 完成判定以任务列表为准（探针复核），响应不可信。
                 // 由 TaskAttemptPolicy 管节流与失败分类：同一天同一任务只伪造一次，失败不再每轮白等 15 秒
-                Outcome outcome = TaskAttemptPolicy.handle("farm::video::" + title, title, null,
+                Outcome outcome = TaskAttemptPolicy.handle(TaskAttemptPolicy.stageKey(
+                                "farm::video::" + title, rightsTimes, rightsLimit), title, null,
                         () -> attemptVideoTask(title, bizKey), Log::farm,
                         new TaskAttemptPolicy.Site("AntFarmDoFarmTaskList", "庄园饲料任务", bizKey, "",
                                 TaskAlternative.DEFAULT_VERSION,
@@ -2642,7 +2659,8 @@ public class AntFarm extends ModelTask {
                 isDoTask = doAnswerTask(title);
             } else {
                 // 完成判定以任务列表为准，不以 doFarmTask 响应为准（见 TaskAttemptPolicy）
-                Outcome outcome = TaskAttemptPolicy.handle("farm::task::" + bizKey, title, null,
+                Outcome outcome = TaskAttemptPolicy.handle(TaskAttemptPolicy.stageKey(
+                                "farm::task::" + bizKey, rightsTimes, rightsLimit), title, null,
                         () -> attemptFarmTask(title, bizKey), Log::farm,
                         new TaskAttemptPolicy.Site("AntFarmDoFarmTaskList", "庄园饲料任务", bizKey, "",
                                 (k) -> probeFarmStatus(bizKey)));

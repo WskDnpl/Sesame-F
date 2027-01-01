@@ -402,6 +402,17 @@ public class TaskAttemptPolicy {
     }
 
     /**
+     * 多档权益任务按服务端当前权益档位隔离当日尝试标记。
+     * 单档任务保持旧 key，避免改变现有持久化去重语义。
+     */
+    public static String stageKey(String key, int rightsTimes, int rightsTimesLimit) {
+        if (rightsTimesLimit <= 1) {
+            return key;
+        }
+        return key + "#" + Math.max(0, rightsTimes);
+    }
+
+    /**
      * @param key     任务定位键，需跨轮稳定且同模块内唯一
      * @param title   任务展示名
      * @param award   领奖动作，null 表示当前无可领的奖
