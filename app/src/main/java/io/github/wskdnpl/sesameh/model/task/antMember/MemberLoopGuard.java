@@ -146,6 +146,15 @@ public final class MemberLoopGuard {
         return true;
     }
 
+    /** 只检查 key 与轮内预算是否允许，不修改任何计数。 */
+    public synchronized boolean canTryRequest(String scope, String id, int maxAttempts) {
+        if (PerformanceMode.isUnlimitedBudget()) return true;
+        if (!canRequest()) return false;
+        String k = key(scope, id);
+        int current = attempts.containsKey(k) ? attempts.get(k) : 0;
+        return current < Math.max(1, maxAttempts);
+    }
+
     /** 按 key 限制尝试次数（默认 {@link #DEFAULT_MAX_ATTEMPTS_PER_KEY}），同时计入轮内预算。 */
     public synchronized boolean tryRequest(String scope, String id) {
         return tryRequest(scope, id, defaultMaxAttempts);
