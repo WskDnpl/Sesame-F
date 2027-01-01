@@ -326,7 +326,7 @@ public final class OrchardRequestGate {
 
     /** 等待到下一次可请求（统一节拍）；已熔断时不等待。 */
     public static void sleep() {
-        gate().sleep();
+        // allow() 已在请求发出前预约全局时隙；响应后的旧式 sleep 不再重复等待。
     }
 
     /**
