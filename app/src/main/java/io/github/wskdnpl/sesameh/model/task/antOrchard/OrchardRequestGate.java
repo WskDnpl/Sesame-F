@@ -50,6 +50,10 @@ public final class OrchardRequestGate {
     /** 同 key 单轮最多尝试次数（默认值；分类放宽/收紧见 {@link #maxAttemptsFor(String)}）。 */
     private static final int DEFAULT_MAX_ATTEMPTS_PER_KEY = 6;
 
+    /** 跨执行线程共享的节拍器；不随某个入口 beginRound 重置。 */
+    private static final MemberActionPacer GLOBAL_PACER =
+            new MemberActionPacer(Integer.MAX_VALUE, MIN_INTERVAL_MS, JITTER_MS, MAX_CONSECUTIVE_FAILURES);
+
     /** 每个执行线程独立持有一轮闸门，避免不同入口互相重置熔断状态。 */
     private static final ThreadLocal<MemberRequestGate> GATE = ThreadLocal.withInitial(OrchardRequestGate::newGate);
 
@@ -99,7 +103,7 @@ public final class OrchardRequestGate {
             if (!current.canTryRequest(key, maxAttempts)) return false;
             if (!core && !current.consumeBudget(category)) return false;
             if (!current.tryRequest(key, maxAttempts)) return false;
-            wait = current.reserveDelayBeforeNext(System.currentTimeMillis());
+            wait = GLOBAL_PACER.reserveDelayBeforeNext(System.currentTimeMillis());
         }
         if (wait > 0L) TimeUtil.sleep(wait);
         return true;
@@ -190,7 +194,7 @@ public final class OrchardRequestGate {
             return MemberResultPolicy.Outcome.ALREADY_DONE;
         }
         String all = textOf(jo).toUpperCase(Locale.ROOT);
-        if (all.contains("1009") || all.contains("风控") || all.contains("人气太旺")
+        if (MemberResultPolicy.codeEquals(jo, "1009") || all.contains("风控") || all.contains("人气太旺")
                 || all.contains("验证后继续") || all.contains("安全验证") || all.contains("风险操作")
                 || all.contains("操作频繁") || all.contains("操作过于频繁")
                 || all.contains("账号异常") || all.contains("CAPTCHA")
@@ -201,7 +205,7 @@ public final class OrchardRequestGate {
                 || all.contains("XRIVERNOTFOUND") || all.contains("RPC调用")) {
             return MemberResultPolicy.Outcome.UNSUPPORTED;
         }
-        if (all.contains("1004") || all.contains("INVALID_PARAM") || all.contains("PARAM_ERROR")
+        if (MemberResultPolicy.codeEquals(jo, "1004") || all.contains("INVALID_PARAM") || all.contains("PARAM_ERROR")
                 || all.contains("参数非法") || all.contains("参数错误")
                 || all.contains("活动已结束") || all.contains("活动结束")
                 || all.contains("未开通") || all.contains("未注册") || all.contains("已下架")
@@ -229,7 +233,9 @@ public final class OrchardRequestGate {
                 || all.contains("次数上限") || all.contains("次数已用完") || all.contains("次数不足")
                 || all.contains("每日上限") || all.contains("领取上限") || all.contains("超过上限")
                 || all.contains("库存不足") || all.contains("未中奖") || all.contains("今日次数")
-                || all.contains("H54") || all.contains("602")) {
+                || "H54".equals(jo.optString("orchardResultCode", "").trim())
+                || MemberResultPolicy.codeEquals(jo, "H54", "602")
+                || "602".equals(jo.optString("orchardResultCode", "").trim())) {
             return MemberResultPolicy.Outcome.ALREADY_DONE;
         }
         if (all.contains("TIMEOUT") || all.contains("NETWORK") || all.contains("SYSTEM_ERROR")
