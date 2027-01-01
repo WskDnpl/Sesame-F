@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import io.github.wskdnpl.sesameh.model.task.antMember.MemberActionBudget;
 import io.github.wskdnpl.sesameh.model.task.antMember.MemberResultPolicy;
 
@@ -81,6 +83,24 @@ public class OrchardRequestGateTest {
                 OrchardRequestGate.classify("  "));
         assertEquals(MemberResultPolicy.Outcome.UNKNOWN,
                 OrchardRequestGate.classify("not-json"));
+    }
+
+    @Test
+    public void concurrentEntryThreadsKeepIndependentCircuitState() throws Exception {
+        AtomicBoolean firstStopped = new AtomicBoolean(false);
+        Thread first = new Thread(() -> {
+            OrchardRequestGate.record(MemberResultPolicy.Outcome.RISK_CONTROL);
+            firstStopped.set(OrchardRequestGate.isStopped());
+        });
+        first.start();
+        first.join();
+        assertEquals(true, firstStopped.get());
+
+        AtomicBoolean secondStopped = new AtomicBoolean(true);
+        Thread second = new Thread(() -> secondStopped.set(OrchardRequestGate.isStopped()));
+        second.start();
+        second.join();
+        assertEquals(false, secondStopped.get());
     }
 
     @Test
