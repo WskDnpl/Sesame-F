@@ -22,6 +22,17 @@ public class MemberLoopGuardTest {
     }
 
     @Test
+    public void requestPreflightDoesNotConsumeAttemptsOrRoundBudget() {
+        MemberLoopGuard g = new MemberLoopGuard(2, 12, 2, 3, 3);
+        assertTrue(g.canTryRequest("orchard", "fertilize", 2));
+        assertEquals(0, g.used());
+        assertEquals(0, g.attempts("orchard", "fertilize"));
+        assertTrue(g.tryRequest("orchard", "fertilize", 2));
+        assertEquals(1, g.used());
+        assertEquals(1, g.attempts("orchard", "fertilize"));
+    }
+
+    @Test
     public void perKeyAttemptsAreCapped() {
         MemberLoopGuard g = new MemberLoopGuard(10, 12, 2, 3, 3);
         assertTrue(g.tryRequest("gold", "t1"));
