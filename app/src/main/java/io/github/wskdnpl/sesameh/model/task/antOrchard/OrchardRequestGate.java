@@ -201,7 +201,7 @@ public final class OrchardRequestGate {
                 || all.contains("CHEATING TRAFFIC")) {
             return MemberResultPolicy.Outcome.RISK_CONTROL;
         }
-        if (all.contains("400000040") || all.contains("不支持RPC") || all.contains("不支持rpc")
+        if (hasBusinessCode(jo, "400000040") || all.contains("不支持RPC") || all.contains("不支持rpc")
                 || all.contains("XRIVERNOTFOUND") || all.contains("RPC调用")) {
             return MemberResultPolicy.Outcome.UNSUPPORTED;
         }
@@ -215,7 +215,7 @@ public final class OrchardRequestGate {
             return MemberResultPolicy.Outcome.TERMINAL;
         }
         // 102 只认业务码精确值：文案里含 102 的数字会误判成繁忙，累计 3 次就熔断整轮
-        if (MemberResultPolicy.codeEquals(jo, "102") || all.contains("SYSTEM_BUSY") || all.contains("服务器正在开小差")
+        if (hasBusinessCode(jo, "102") || all.contains("SYSTEM_BUSY") || all.contains("服务器正在开小差")
                 || all.contains("服务器开小差") || all.contains("系统繁忙") || all.contains("服务繁忙")
                 || all.contains("系统拥挤") || all.contains("开小差")) {
             return MemberResultPolicy.Outcome.SERVER_BUSY;
@@ -237,7 +237,7 @@ public final class OrchardRequestGate {
             return MemberResultPolicy.Outcome.ALREADY_DONE;
         }
         if (all.contains("TIMEOUT") || all.contains("NETWORK") || all.contains("SYSTEM_ERROR")
-                || MemberResultPolicy.codeEquals(jo, "3000", "500", "502", "503", "504") || all.contains("网络")
+                || hasBusinessCode(jo, "3000", "500", "502", "503", "504") || all.contains("网络")
                 || all.contains("超时") || all.contains("系统异常") || all.contains("系统出错")
                 || all.contains("并发") || all.contains("稍后再试") || all.contains("稍后重试")
                 || all.contains("请稍后")) {
