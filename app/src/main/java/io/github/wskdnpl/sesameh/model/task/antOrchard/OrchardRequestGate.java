@@ -194,7 +194,7 @@ public final class OrchardRequestGate {
             return MemberResultPolicy.Outcome.ALREADY_DONE;
         }
         String all = textOf(jo).toUpperCase(Locale.ROOT);
-        if (MemberResultPolicy.codeEquals(jo, "1009") || all.contains("风控") || all.contains("人气太旺")
+        if (hasBusinessCode(jo, "1009") || all.contains("风控") || all.contains("人气太旺")
                 || all.contains("验证后继续") || all.contains("安全验证") || all.contains("风险操作")
                 || all.contains("操作频繁") || all.contains("操作过于频繁")
                 || all.contains("账号异常") || all.contains("CAPTCHA")
@@ -205,7 +205,7 @@ public final class OrchardRequestGate {
                 || all.contains("XRIVERNOTFOUND") || all.contains("RPC调用")) {
             return MemberResultPolicy.Outcome.UNSUPPORTED;
         }
-        if (MemberResultPolicy.codeEquals(jo, "1004") || all.contains("INVALID_PARAM") || all.contains("PARAM_ERROR")
+        if (hasBusinessCode(jo, "1004") || all.contains("INVALID_PARAM") || all.contains("PARAM_ERROR")
                 || all.contains("参数非法") || all.contains("参数错误")
                 || all.contains("活动已结束") || all.contains("活动结束")
                 || all.contains("未开通") || all.contains("未注册") || all.contains("已下架")
@@ -233,9 +233,7 @@ public final class OrchardRequestGate {
                 || all.contains("次数上限") || all.contains("次数已用完") || all.contains("次数不足")
                 || all.contains("每日上限") || all.contains("领取上限") || all.contains("超过上限")
                 || all.contains("库存不足") || all.contains("未中奖") || all.contains("今日次数")
-                || "H54".equals(jo.optString("orchardResultCode", "").trim())
-                || MemberResultPolicy.codeEquals(jo, "H54", "602")
-                || "602".equals(jo.optString("orchardResultCode", "").trim())) {
+                || hasBusinessCode(jo, "H54", "602")) {
             return MemberResultPolicy.Outcome.ALREADY_DONE;
         }
         if (all.contains("TIMEOUT") || all.contains("NETWORK") || all.contains("SYSTEM_ERROR")
@@ -246,6 +244,19 @@ public final class OrchardRequestGate {
             return MemberResultPolicy.Outcome.RETRYABLE;
         }
         return MemberResultPolicy.Outcome.UNKNOWN;
+    }
+
+    /** 仅在结构化业务码字段中做精确匹配，绝不对拼接文案做数字子串判断。 */
+    private static boolean hasBusinessCode(JSONObject jo, String... codes) {
+        if (jo == null || codes == null) return false;
+        String[] fields = {"resultCode", "code", "errCode", "errorCode", "error", "errorTip", "orchardResultCode"};
+        for (String field : fields) {
+            String value = jo.optString(field, "").trim();
+            for (String code : codes) {
+                if (code != null && code.equals(value)) return true;
+            }
+        }
+        return false;
     }
 
     /** 文本形态分级（便于单测）。 */
