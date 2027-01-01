@@ -4364,61 +4364,104 @@ public class AntOrchard extends ModelTask {
         }
         int done = 0;
         int totalGram = 0;
+        String stopReason = "循环结束";
         try {
+            Log.record("农场广告诊断🔎[施肥礼包广告]开始，本轮最多请求55次");
             for (int i = 0; i < 55; i++) {
+                int round = i + 1;
                 if (OrchardRequestGate.isStopped()) {
+                    stopReason = "请求闸门已停止";
+                    Log.record("农场广告诊断⏹️[施肥礼包广告]第" + round + "轮停止：请求闸门已停止");
                     break;
                 }
+
                 String info = AntOrchardRpcCall.fetchAdSlotInfo(spaceCode,
                         "u_sf1fe_" + Long.toHexString(System.currentTimeMillis()));
                 if (info == null || info.isEmpty()) {
-                    Log.record("农场广告权益⏸️[施肥礼包广告]第" + (i + 1) + "轮无返回，结束");
+                    stopReason = "广告位查询无返回";
+                    Log.record("农场广告诊断⏹️[施肥礼包广告]第" + round + "轮停止：广告位查询无返回(null/empty)");
                     break;
                 }
+
                 JSONObject root = new JSONObject(info);
+                String responseCode = root.optString("errCode",
+                        root.optString("resultCode", root.optString("code", "")));
+                String responseSuccess = root.has("success") ? String.valueOf(root.opt("success")) : "未提供";
+                Log.record("农场广告诊断📥[施肥礼包广告]第" + round + "轮查询返回：success=" +
+                        responseSuccess + "，code=" + (responseCode.isEmpty() ? "未提供" : responseCode));
+
                 if (isAdRiskRejected(root)) {
                     Status.flagToday("orchard::sflbqfdc_risk");
+                    stopReason = "服务端风控";
                     Log.record("农场广告权益⏸️[施肥礼包广告]服务端标记流量异常，今日停止后续请求");
                     break;
                 }
+
                 JSONObject playing = root.optJSONObject("playingResult");
+                String playingSource = "root";
                 if (playing == null) {
                     JSONObject data = root.optJSONObject("resData");
                     if (data != null) {
                         playing = data.optJSONObject("playingResult");
+                        playingSource = "resData";
                     }
                 }
                 if (playing == null) {
-                    Log.record("农场广告权益⏸️[施肥礼包广告]第" + (i + 1) + "轮无广告可播，结束");
+                    stopReason = "playingResult缺失（可能无广告可播）";
+                    Log.record("农场广告诊断⏹️[施肥礼包广告]第" + round +
+                            "轮停止：playingResult不存在；rootKeys=" + root.names());
                     break;
                 }
+
                 String bizId = playing.optString("playingBizId");
                 JSONObject detail = playing.optJSONObject("eventRewardDetail");
                 JSONArray rewards = detail == null ? null : detail.optJSONArray("eventRewardInfoList");
                 JSONObject event = rewards != null && rewards.length() > 0 ? rewards.optJSONObject(0) : null;
                 if (bizId.isEmpty() || event == null) {
-                    Log.record("农场广告权益⏸️[施肥礼包广告]第" + (i + 1) + "轮返回缺播放号或奖励信息，结束");
+                    stopReason = "播放凭证或奖励事件缺失";
+                    Log.record("农场广告诊断⏹️[施肥礼包广告]第" + round +
+                            "轮停止：playingResult来源=" + playingSource +
+                            "，playBizId存在=" + !bizId.isEmpty() +
+                            "，eventRewardInfoList数量=" + (rewards == null ? 0 : rewards.length()));
                     break;
                 }
+
+                int eventGram = event.optInt("rewardAmount",
+                        event.optInt("rewardNum", pickIntByKey(event, "rewardPrice")));
+                Log.record("农场广告诊断▶️[施肥礼包广告]第" + round +
+                        "轮取得播放凭证和奖励事件，事件预估奖励=" + eventGram + "g；等待广告结算");
                 OrchardRequestGate.pause(RandomUtil.nextInt(5000, 8000));
+
                 String settled = AntOrchardRpcCall.settleAdSlotWithEvent(bizId, "", spaceCode, event);
                 if (settled == null || settled.isEmpty()) {
-                    Log.record("农场广告权益⏸️[施肥礼包广告]第" + (i + 1) + "轮结算无返回，结束");
+                    stopReason = "广告结算无返回";
+                    Log.record("农场广告诊断⏹️[施肥礼包广告]第" + round + "轮停止：结算接口无返回(null/empty)");
                     break;
                 }
+
                 JSONObject s = new JSONObject(settled);
+                String settleCode = s.optString("errCode",
+                        s.optString("resultCode", s.optString("code", "")));
+                String settleSuccess = s.has("success") ? String.valueOf(s.opt("success")) : "未提供";
                 if (!gatewayOk(s)) {
                     String errCode = s.optString("errCode", s.optString("resultCode", ""));
                     if ("602".equals(errCode)) {
                         Status.flagToday("orchard::sflbqfdc_done");
+                        stopReason = "服务端返回602，今日次数已达上限";
                         Log.record("农场广告权益✅[施肥礼包广告]已达今日上限(602)，明天再来");
                     } else if ("1009".equals(errCode) || "400000040".equals(errCode)) {
+                        stopReason = "服务端风控/不支持，code=" + errCode;
                         Log.record("农场广告权益⏸️[施肥礼包广告]服务端风控/不支持(code=" + errCode + ")，立即停止");
                     } else {
-                        Log.record("农场广告权益⏸️[施肥礼包广告]第" + (i + 1) + "轮结算失败：" + gatewayBrief(s));
+                        stopReason = "结算失败，" + gatewayBrief(s);
+                        Log.record("农场广告权益⏸️[施肥礼包广告]第" + round + "轮结算失败：" + gatewayBrief(s));
                     }
+                    Log.record("农场广告诊断📤[施肥礼包广告]第" + round +
+                            "轮结算未成功：success=" + settleSuccess +
+                            "，code=" + (settleCode.isEmpty() ? "未提供" : settleCode));
                     break;
                 }
+
                 int gram = extractRewardGram(s);
                 if (gram <= 0) {
                     gram = event.optInt("rewardAmount", event.optInt("rewardNum", 0));
@@ -4433,14 +4476,23 @@ public class AntOrchard extends ModelTask {
                 } else {
                     Log.farm("农场广告施肥🎁[施肥礼包广告第" + done + "次完成]");
                 }
+                Log.record("农场广告诊断✅[施肥礼包广告]第" + round +
+                        "轮结算成功，奖励=" + gram + "g，成功次数=" + done);
                 OrchardRequestGate.pause(RandomUtil.nextInt(3000, 5000));
+                if (i == 54) {
+                    stopReason = "达到单轮55次请求上限";
+                }
             }
+            Log.record("农场广告诊断📊[施肥礼包广告]本轮结束：成功=" + done +
+                    "次，累计=" + totalGram + "g，停止原因=" + stopReason);
             if (done > 0) {
                 Log.record("农场广告权益📊[施肥礼包广告]完成" + done + "次，累计+" + totalGram + "g");
             }
         } catch (Throwable t) {
             Log.err(TAG, "施肥礼包广告 err:", t);
-            Log.record("农场广告权益⚠️[施肥礼包广告异常：" + t.getMessage() + "]");
+            Log.record("农场广告诊断⚠️[施肥礼包广告]异常退出：类型=" +
+                    t.getClass().getSimpleName() + "，停止前成功=" + done + "次，累计=" + totalGram + "g");
+            Log.record("农场广告权益⚠️[施肥礼包广告异常：" + t.getClass().getSimpleName() + "]");
         }
     }
 
