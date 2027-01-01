@@ -50,8 +50,11 @@ public final class OrchardRequestGate {
     /** 同 key 单轮最多尝试次数（默认值；分类放宽/收紧见 {@link #maxAttemptsFor(String)}）。 */
     private static final int DEFAULT_MAX_ATTEMPTS_PER_KEY = 6;
 
-    /** 全局闸门：单进程单实例，跨轮由 {@link #beginRound()} 重置。 */
-    private static final MemberRequestGate GATE = new MemberRequestGate(
+    /** 每个执行线程独立持有一轮闸门，避免不同入口互相重置熔断状态。 */
+    private static final ThreadLocal<MemberRequestGate> GATE = ThreadLocal.withInitial(OrchardRequestGate::newGate);
+
+    private static MemberRequestGate newGate() {
+        return new MemberRequestGate(
             "antOrchard",
             new MemberActionPacer(MAX_ROUND_REQUESTS, MIN_INTERVAL_MS, JITTER_MS, MAX_CONSECUTIVE_FAILURES),
             new MemberLoopGuard(MAX_ROUND_REQUESTS, 20, DEFAULT_MAX_ATTEMPTS_PER_KEY,
@@ -60,19 +63,24 @@ public final class OrchardRequestGate {
             null,
             // 开园检查是芭芭农场唯一入口：被预算拦下时 run() 直接返回，整轮 0 秒结束
             new java.util.HashSet<>(java.util.Collections.singletonList("com.alipay.antfarm.orchardIndex")));
+    }
+
+    private static MemberRequestGate gate() {
+        return gate().get();
+    }
 
     private OrchardRequestGate() {
     }
 
     /** 每轮开头调用：重置节拍与守卫，并校验业务日预算。 */
     public static void beginRound() {
-        GATE.beginRound();
+        gate().beginRound();
         OrchardBudget.roll();
     }
 
     /** 当前是否已熔断（风控 / 上限 / 连续失败 / 单轮预算耗尽）。 */
     public static boolean isStopped() {
-        return GATE.isStopped();
+        return gate().isStopped();
     }
 
     /**
@@ -82,9 +90,19 @@ public final class OrchardRequestGate {
      * @param category {@code MemberActionBudget.CAT_ORCHARD_*} 分类
      */
     public static boolean allow(String key, String category) {
-        return !GATE.isStopped()
-                && GATE.tryRequest(key, maxAttemptsFor(category))
-                && (GATE.isCore(key, category) || GATE.consumeBudget(category));
+        final long wait;
+        synchronized (OrchardRequestGate.class) {
+            MemberRequestGate current = gate();
+            if (current.isStopped()) return false;
+            boolean core = current.isCore(key, category);
+            int maxAttempts = maxAttemptsFor(category);
+            if (!current.canTryRequest(key, maxAttempts)) return false;
+            if (!core && !current.consumeBudget(category)) return false;
+            if (!current.tryRequest(key, maxAttempts)) return false;
+            wait = current.reserveDelayBeforeNext(System.currentTimeMillis());
+        }
+        if (wait > 0L) TimeUtil.sleep(wait);
+        return true;
     }
 
     /**
@@ -125,29 +143,29 @@ public final class OrchardRequestGate {
     /** 登记一次响应文本：解析后按 {@link #classify(JSONObject)} 分级；空响应按可重试。 */
     public static void record(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
-            GATE.record(MemberResultPolicy.Outcome.RETRYABLE);
+            gate().record(MemberResultPolicy.Outcome.RETRYABLE);
             return;
         }
         try {
-            GATE.record(classify(new JSONObject(raw)));
+            gate().record(classify(new JSONObject(raw)));
         } catch (Throwable t) {
-            GATE.record(MemberResultPolicy.Outcome.UNKNOWN);
+            gate().record(MemberResultPolicy.Outcome.UNKNOWN);
         }
     }
 
     /** 直接登记一次已解析响应（供子流程已持有 JSONObject 的调用点复用）。 */
     public static void record(JSONObject jo) {
-        GATE.record(classify(jo));
+        gate().record(classify(jo));
     }
 
     /** 直接按通用结果分级登记。 */
     public static void record(MemberResultPolicy.Outcome outcome) {
-        GATE.record(outcome);
+        gate().record(outcome);
     }
 
     /** 登记一次请求异常（网络 / 超时 / 解析失败等）：按可重试登记，连续异常同样熔断。 */
     public static void recordFailure() {
-        GATE.record(MemberResultPolicy.Outcome.RETRYABLE);
+        gate().record(MemberResultPolicy.Outcome.RETRYABLE);
     }
 
     /**
@@ -291,7 +309,7 @@ public final class OrchardRequestGate {
 
     /** 等待到下一次可请求（统一节拍）；已熔断时不等待。 */
     public static void sleep() {
-        GATE.sleep();
+        gate().sleep();
     }
 
     /**
@@ -299,20 +317,14 @@ public final class OrchardRequestGate {
      * 已熔断时立即返回，避免熔断后仍空等长时间。
      */
     public static void pause(long interval) {
-        if (GATE.isStopped()) {
+        if (gate().isStopped()) {
             return;
         }
-        long start = System.currentTimeMillis();
-        GATE.sleep();
-        long min = Math.max(interval, MIN_INTERVAL_MS);
-        long spent = System.currentTimeMillis() - start;
-        if (spent < min) {
-            TimeUtil.sleep(min - spent);
-        }
+        if (interval > 0L) TimeUtil.sleep(interval);
     }
 
     /** 熔断原因（日志用）：节拍器原因 / 循环守卫原因。 */
     public static String stopDetail() {
-        return GATE.pacerStopReason() + "/" + GATE.guardStopReason();
+        return gate().pacerStopReason() + "/" + gate().guardStopReason();
     }
 }
