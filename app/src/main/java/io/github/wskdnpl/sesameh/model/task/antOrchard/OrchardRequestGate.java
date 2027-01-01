@@ -27,7 +27,7 @@ import io.github.wskdnpl.sesameh.util.TimeUtil;
  *       （{@code orchard.*}），落盘 {@code orchard_daily_budget.json}；</li>
  *   <li>节拍：最小间隔 350ms + 250ms 稳定抖动；调用点原有的停留/间隔由 {@link #pause(long)} 补足；</li>
  *   <li>循环守卫：单轮 800 次请求上限、同 key 尝试上限（施肥/乐园/抽奖放宽，收成/其它收紧）；</li>
- *   <li>熔断：连续 3 次失败、风控（1009）、繁忙（102）、终态（参数非法/活动结束）立即停；</li>
+ *   <li>熔断：风控（1009）立即停；连续失败（含繁忙 102）达到 3 次才停；终态/不支持只跳过当前项；</li>
  *   <li>结果分级：{@link #classify(JSONObject)} 兼容农场的 {@code success/resultCode=100/code=100000000}
  *       口径；「已领取/已领完/今日上限/已参与/未中奖/次数上限」等幂等或额度类按收尾处理
  *       （映射为 ALREADY_DONE），不熔断整轮——农场一轮里几十个任务/好友/活动各有自己的次数上限，
@@ -324,7 +324,7 @@ public final class OrchardRequestGate {
         return sb.toString();
     }
 
-    /** 等待到下一次可请求（统一节拍）；已熔断时不等待。 */
+    /** 兼容旧调用点：统一节拍已由 allow() 在请求发出前预约，此处不再等待。 */
     public static void sleep() {
         // allow() 已在请求发出前预约全局时隙；响应后的旧式 sleep 不再重复等待。
     }
