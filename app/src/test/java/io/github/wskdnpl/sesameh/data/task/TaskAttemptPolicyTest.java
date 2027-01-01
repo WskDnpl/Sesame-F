@@ -10,6 +10,20 @@ import org.junit.Test;
 public class TaskAttemptPolicyTest {
 
     @Test
+    public void multiStageAttemptKeysAreIsolatedByRightsProgress() {
+        assertEquals("farm::video::观看视频#0",
+                TaskAttemptPolicy.stageKey("farm::video::观看视频", 0, 5));
+        assertEquals("farm::video::观看视频#1",
+                TaskAttemptPolicy.stageKey("farm::video::观看视频", 1, 5));
+        assertEquals("farm::video::观看视频#4",
+                TaskAttemptPolicy.stageKey("farm::video::观看视频", 4, 5));
+        assertEquals("farm::video::观看视频",
+                TaskAttemptPolicy.stageKey("farm::video::观看视频", 0, 1));
+        assertEquals("farm::video::观看视频",
+                TaskAttemptPolicy.stageKey("farm::video::观看视频", -1, 0));
+    }
+
+    @Test
     public void mapsServerStatusToProbeResult() {
         assertEquals(TaskAttemptPolicy.ProbeResult.FINISHED,
                 TaskAttemptPolicy.ProbeResult.of("FINISHED"));
