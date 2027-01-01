@@ -409,6 +409,17 @@ public class TaskAttemptPolicy {
      * @param log     日志出口：森林传 {@code Log::forest}，其余传 {@code Log::other}
      * @param site    调用点信息，null 表示该调用点自行伪申报与记账（如已带同轮核对的模块）
      */
+    /**
+     * 多档权益任务按服务端当前权益档位隔离当日尝试标记。
+     * 单档任务保持旧 key，避免改变现有持久化去重语义。
+     */
+    public static String stageKey(String key, int rightsTimes, int rightsTimesLimit) {
+        if (rightsTimesLimit <= 1) {
+            return key;
+        }
+        return key + "#" + Math.max(0, rightsTimes);
+    }
+
     public static Outcome handle(String key, String title, Award award, Attempt attempt,
                                  Consumer<String> log, Site site) {
         // 领奖不受当日标记约束（否则当日漏领就没了）；成败以任务列表"已领到"为准，响应不可信（102/限流可能已发放）
