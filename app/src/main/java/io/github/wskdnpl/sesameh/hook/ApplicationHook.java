@@ -788,7 +788,26 @@ public class ApplicationHook {
             } catch (Throwable t) {
                 Log.err(TAG, "hook CSGAPushActivity err:", t);
             }
-            // 体育乐游记只隐去模块自己发起的 H5 容器；arm/running 之外不碰用户窗口。
+            // 在 Activity 创建前后就准备隐藏目标容器，避免等到 onResume 才处理而闪出首帧。
+            try {
+                XHelpers.findAndHookMethod("android.app.Instrumentation", classLoader,
+                        "callActivityOnCreate", Activity.class, android.os.Bundle.class, new XC_MethodHook() {
+                            @Override
+                            protected void beforeHookedMethod(MethodHookParam param) {
+                                io.github.wskdnpl.sesameh.model.task.sesameSports.SesameSportsWindow
+                                        .applyIfArmed((Activity) param.args[0]);
+                            }
+
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                io.github.wskdnpl.sesameh.model.task.sesameSports.SesameSportsWindow
+                                        .reinforce((Activity) param.args[0]);
+                            }
+                        });
+            } catch (Throwable t) {
+                Log.err(TAG, "hook invisible sports h5 create err:", t);
+            }
+            // onResume 仍保留兜底：覆盖 create 期间被容器再次改写的窗口参数。
             try {
                 XHelpers.findAndHookMethod("android.app.Instrumentation", classLoader,
                         "callActivityOnResume", Activity.class, new XC_MethodHook() {
