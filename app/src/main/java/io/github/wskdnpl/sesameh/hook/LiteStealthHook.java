@@ -1,6 +1,7 @@
 package io.github.wskdnpl.sesameh.hook;
 
 import android.app.Activity;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -11,6 +12,9 @@ import android.view.WindowManager;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import io.github.wskdnpl.sesameh.util.Log;
 import io.github.wskdnpl.sesameh.util.XHelpers;
@@ -36,47 +40,63 @@ public final class LiteStealthHook {
     private static final java.util.Set<String> reportedSkippedClasses =
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
+    /** 同一个容器会经过 onCreate/onResume 多个阶段；按 Activity 去重，避免重复创建巡检循环。 */
+    private static final Map<Activity, Boolean> hiddenActivities =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
     private LiteStealthHook() {
     }
 
     public static void install(ClassLoader classLoader) {
         try {
             XHelpers.findAndHookMethod("android.app.Instrumentation", classLoader,
+                    "callActivityOnCreate", Activity.class, Bundle.class, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            applyIfMarked((Activity) param.args[0]);
+                        }
+
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            // onCreate 可能重设 Window 参数；在其返回后、首帧绘制前再补一次。
+                            applyIfMarked((Activity) param.args[0]);
+                        }
+                    });
+            XHelpers.findAndHookMethod("android.app.Instrumentation", classLoader,
                     "callActivityOnResume", Activity.class, new XC_MethodHook() {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam param) {
-                            try {
-                                Activity activity = (Activity) param.args[0];
-                                if (activity == null) {
-                                    return;
-                                }
-                                long until = markerUntil(activity);
-                                if (until <= System.currentTimeMillis()) {
-                                    return;
-                                }
-                                String name = activity.getClass().getName();
-                                if (!isContainer(activity)) {
-                                    // 之前子进程完全静默：真实容器类名没命中白名单时，
-                                    // 运行日志里连一条线索都没有，无法定位前台弹窗来源。
-                                    if (reportedSkippedClasses.add(name)) {
-                                        Log.record("乐园试玩🫥[子进程] 待命中但未命中容器: " + name);
-                                    }
-                                    return;
-                                }
-                                Log.record("乐园试玩🫥[子进程] 命中容器, 开始隐形: " + name);
-                                runOnUi(activity, () -> applyHidden(activity));
-                                postHide(activity, 80L);
-                                postHide(activity, 260L);
-                                postHide(activity, 700L);
-                                postHide(activity, 1500L);
-                                watch(activity);
-                            } catch (Throwable ignored) {
-                            }
+                            applyIfMarked((Activity) param.args[0]);
                         }
                     });
             Log.record("乐园试玩🫥[子进程] 隐形 Hook 已安装");
         } catch (Throwable t) {
             Log.err(TAG, "乐园试玩🫥[子进程] 隐形 Hook 安装失败", t);
+        }
+    }
+
+    private static void applyIfMarked(Activity activity) {
+        if (activity == null || markerUntil(activity) <= System.currentTimeMillis()) {
+            return;
+        }
+        String name = activity.getClass().getName();
+        if (!isContainer(activity)) {
+            if (reportedSkippedClasses.add(name)) {
+                Log.record("乐园试玩🫥[子进程] 待命中但未命中容器: " + name);
+            }
+            return;
+        }
+        boolean first = hiddenActivities.put(activity, Boolean.TRUE) == null;
+        if (first) {
+            Log.record("乐园试玩🫥[子进程] 命中容器, 创建阶段即开始隐形: " + name);
+        }
+        runOnUi(activity, () -> applyHidden(activity));
+        if (first) {
+            postHide(activity, 80L);
+            postHide(activity, 260L);
+            postHide(activity, 700L);
+            postHide(activity, 1500L);
+            watch(activity);
         }
     }
 
@@ -163,6 +183,7 @@ public final class LiteStealthHook {
                     long until = markerUntil(activity);
                     if (until <= System.currentTimeMillis()) {
                         reportedSkippedClasses.clear();
+                        hiddenActivities.remove(activity);
                         activity.finish();
                         return;
                     }

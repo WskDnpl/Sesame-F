@@ -256,23 +256,33 @@ public final class SesameSportsWindow {
             }
             return;
         }
+        boolean alreadyTracked = lastHidden.get() == activity && lastHiddenOffscreen == stealth;
         armUntil = 0L;
-        lastHidden = new WeakReference<>(activity);
-        lastHiddenOffscreen = stealth;
-        synchronized (hiddenActivities) {
-            hiddenActivities.add(new WeakReference<>(activity));
+        if (!alreadyTracked) {
+            lastHidden = new WeakReference<>(activity);
+            lastHiddenOffscreen = stealth;
+            synchronized (hiddenActivities) {
+                hiddenActivities.add(new WeakReference<>(activity));
+            }
+            Log.record((stealth ? "乐园试玩🫥" : "体育乐游记🫥") + "命中容器, 开始隐形: "
+                    + activity.getClass().getName());
         }
-        Log.record((stealth ? "乐园试玩🫥" : "体育乐游记🫥") + "命中容器, 开始隐形: "
-                + activity.getClass().getName());
         if (stealth) {
-            hideOffscreen(activity);
-            watchStealthEnd(activity);
+            if (alreadyTracked) {
+                // 同一个 Activity 会依次经过 onCreate/onResume：只重设窗口，不重复启动巡检任务。
+                runOnUi(activity, () -> applyHidden(activity));
+            } else {
+                hideOffscreen(activity);
+                watchStealthEnd(activity);
+            }
+        } else if (alreadyTracked) {
+            hideOnce(activity);
         } else {
             hide(activity);
         }
     }
 
-    /** resume 之后补一次: 容器自己可能在 onCreate/onResume 里重设过窗口属性。 */
+    /** onCreate/onResume 回调后立即重新应用窗口属性，覆盖容器自身对 Window 的重设。 */
     public static void reinforce(Activity activity) {
         if (activity == null) {
             return;
@@ -281,10 +291,14 @@ public final class SesameSportsWindow {
         if (target == null || target != activity) {
             return;
         }
+        reapplyHidden(activity);
+    }
+
+    private static void reapplyHidden(final Activity activity) {
         if (lastHiddenOffscreen) {
-            hideOffscreen(activity);
+            runOnUi(activity, () -> applyHidden(activity));
         } else {
-            hide(activity);
+            hideOnce(activity);
         }
     }
 
@@ -293,8 +307,6 @@ public final class SesameSportsWindow {
         if (activity == null) {
             return;
         }
-        // 没有待隐形的容器时直接返回: 这是每个 Activity resume 都会走的热路径，
-        // 不该为一次永远不会生效的补丁新建 Handler 并 post 400ms 延迟任务
         Activity hidden = lastHidden.get();
         if (hidden == null || hidden != activity) {
             return;
@@ -302,11 +314,7 @@ public final class SesameSportsWindow {
         Runnable task = () -> {
             Activity target = lastHidden.get();
             if (target != null && target == activity) {
-                if (lastHiddenOffscreen) {
-                    hideOffscreen(activity);
-                } else {
-                    hide(activity);
-                }
+                reapplyHidden(activity);
             }
         };
         if (activity.getMainLooper() != null) {

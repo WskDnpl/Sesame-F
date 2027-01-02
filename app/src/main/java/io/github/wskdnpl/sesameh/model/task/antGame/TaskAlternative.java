@@ -1182,7 +1182,8 @@ public final class TaskAlternative {
                     boolean launched = false;
                     try {
                         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(task.targetUrl));
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        // 隐形容器仍需要真实 Activity/WebView；禁用切换动画，减少启动瞬间的前台闪屏。
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
                         intent.setPackage(context.getPackageName());
                         context.startActivity(intent);
                         launched = true;
