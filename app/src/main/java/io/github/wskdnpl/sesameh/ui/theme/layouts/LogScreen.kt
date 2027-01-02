@@ -104,6 +104,7 @@ import androidx.compose.ui.unit.sp
 import io.github.wskdnpl.sesameh.util.FileUtil
 import io.github.wskdnpl.sesameh.util.Log
 import io.github.wskdnpl.sesameh.util.ToastUtil
+import io.github.wskdnpl.sesameh.util.log.LogWindowPolicy
 import io.github.wskdnpl.sesameh.data.AppConfig
 import io.github.wskdnpl.sesameh.ui.settings.LogActionPolicy
 import io.github.wskdnpl.sesameh.ui.settings.MainSavePolicy
@@ -172,7 +173,7 @@ private data class RuntimeAnchors(
  * 读取运行日志全文,提取轮次锚点:
  * - 执行起点("[账号N]开始执行...")的时间戳;
  * - 模块加载起点("模块初始化开始")的时间戳。
- * 读取全文而非受 [MAX_LOG_ENTRIES]/[MAX_TAIL_BYTES] 约束的尾部片段,确保全天各轮次的
+ * 读取预算至少 4MB，确保全天各轮次的
  * 开始标记都能作为锚点,使森林/庄园/金豆/其他记录也能按统一执行周期正确划分轮次。
  */
 private fun readRuntimeAnchors(account: String?): RuntimeAnchors {
@@ -181,7 +182,8 @@ private fun readRuntimeAnchors(account: String?): RuntimeAnchors {
     val runStarts = mutableListOf<String>()
     val initStarts = mutableListOf<String>()
     try {
-        for (file in recentLogFiles(todayCandidateFiles(files), tailReadBytes())) {
+        for (file in recentLogFiles(todayCandidateFiles(files),
+                LogWindowPolicy.anchorReadBytes(AppConfig.INSTANCE.logMaxEntries ?: 500))) {
             val filter = TodayLogFilter().apply { beginFile(file.name) }
             file.forEachLine(Charsets.UTF_8) { line ->
                 val m = TIME_REGEX.find(line) ?: return@forEachLine
@@ -347,8 +349,10 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
     var selectedAccount by rememberSaveable { mutableStateOf("") }
     val account = if (currentTab == LogTab.RUNTIME) selectedAccount else null
     val compactLog = currentTab == LogTab.DEBUG || currentTab == LogTab.ERROR || currentTab == LogTab.RUNTIME
-    val readers = remember(currentTab, account) {
-        currentTab.types.associateWith { LogTailReader(compact = compactLog) }
+    val isRecordPage = currentTab != LogTab.DEBUG && currentTab != LogTab.ERROR && currentTab != LogTab.RUNTIME
+    val pageEntryLimit = LogWindowPolicy.entryLimit(maxLogEntries, isRecordPage)
+    val readers = remember(currentTab, account, pageEntryLimit) {
+        currentTab.types.associateWith { LogTailReader(compact = compactLog, limit = pageEntryLimit) }
     }
     // 首帧只留空列表:整份日志在组合之后的 IO 线程读取,解析压在组合阶段会卡住首帧
     var entries by remember(currentTab, account) { mutableStateOf<List<LogEntry>>(emptyList()) }
@@ -389,7 +393,6 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
     var runtimeAnchors by remember { mutableStateOf(RuntimeAnchors(emptyList(), emptyList())) }
     // 记录页(总记录/森林…运动等分类)只展示一句话结果：报文原文、链接、探测/注入过程、
     // 服务器时间与堆栈只在运行日志/抓包记录/异常日志里看。历史日志里的旧噪音同样按此隐藏。
-    val isRecordPage = currentTab != LogTab.DEBUG && currentTab != LogTab.ERROR && currentTab != LogTab.RUNTIME
     val logNames = rememberLogAccountNames(activity)
     val visibleEntries = remember(entries, isRecordPage) {
         if (!isRecordPage) entries else entries.filterNot { Log.isRecordNoise(it.body) }
@@ -788,7 +791,7 @@ fun LogScreen(activity: ComponentActivity, initialLogType: LogType, onBack: (() 
                             onBack = onBack,
                             onExport = {
                                 // 导出当前能看到的全部分段（总量受读取预算约束），分段后仍是若干小文件
-                                val targets = currentTab.types.flatMap { recentLogFiles(it.forAccount(account), tailReadBytes()) }
+                                val targets = currentTab.types.flatMap { recentLogFiles(it.forAccount(account), LogWindowPolicy.tailReadBytes(pageEntryLimit)) }
                                 if (targets.isEmpty()) {
                                     ToastUtil.show(context, LogActionPolicy.exportEmptyText())
                                 } else {
@@ -1085,8 +1088,7 @@ fun LogTimelineRow(entry: LogEntry, highlight: String = "") {
                     end = Offset(x, size.height),
                     strokeWidth = 1.dp.toPx()
                 )
-            }
-            .padding(vertical = 1.dp),
+            },
         verticalAlignment = Alignment.Top
     ) {
         // 时间右对齐：时间串定长，右对齐不会参差，但能把列宽里的余量甩到左边，
@@ -1134,7 +1136,7 @@ fun LogTimelineRow(entry: LogEntry, highlight: String = "") {
                 modifier = Modifier.fillMaxWidth(),
                 style = androidx.compose.ui.text.TextStyle(
                     fontSize = 12.sp,
-                    lineHeight = 15.sp,
+                    lineHeight = 14.sp,
                     color = bodyColor
                 )
             )
@@ -1147,9 +1149,9 @@ fun LogTimelineRow(entry: LogEntry, highlight: String = "") {
 fun LogEntryCard(entry: LogEntry, highlight: String = "") {
     val scheme = CrystalTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
-    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)
+    Box(Modifier.fillMaxWidth().padding(vertical = 1.dp)
         .background(scheme.surfaceContainer.copy(alpha = .92f), shape)
-        .border(.8.dp, scheme.primary.copy(alpha = .08f), shape).padding(vertical = 6.dp)) {
+        .border(.8.dp, scheme.primary.copy(alpha = .08f), shape).padding(vertical = 3.dp)) {
         LogTimelineRow(entry, highlight)
     }
 }
@@ -1229,11 +1231,11 @@ fun RunEntryCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp)
+            .padding(vertical = 2.dp)
             .clip(GlassCardShape)
             .background(liquidGlassCardBrush())
             .border(.8.dp, Aqua.rim, GlassCardShape)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Row(
             Modifier
@@ -1261,8 +1263,8 @@ fun RunEntryCard(
             )
         }
         if (expanded) {
-            Spacer(Modifier.height(4.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Spacer(Modifier.height(2.dp))
+            Column {
                 for (entry in shown) LogTimelineRow(entry, highlight = searchQuery)
             }
         }
@@ -1481,12 +1483,6 @@ fun CrystalSearchBar(
     }
 }
 
-/** 日志查看时默认从文件尾部读取的字节数(避免大文件全量加载导致卡顿) */
-private const val MAX_TAIL_BYTES = 1024 * 1024L
-
-/** 尾部读取字节上限:条数设置调大时同步放宽读取范围,但仍封顶避免超大文件拖垮页面 */
-private const val TAIL_BYTES_CEILING = 8 * 1024 * 1024L
-
 /** 日志查看时最多展示的条目数：由「日志设置 | 显示条数」配置，未配置时默认 500 */
 private val maxLogEntries: Int
     get() = (AppConfig.INSTANCE.logMaxEntries ?: 500).coerceAtLeast(1)
@@ -1606,14 +1602,6 @@ private fun simplifyLogBody(raw: String, compact: Boolean): String {
     return if (body.length <= SIMPLIFIED_BODY_MAX) body
     else body.take(SIMPLIFIED_BODY_MAX) + "…"
 }
-
-/**
- * 按当前显示条数估算需要读取的尾部字节数(每条按 1KB 估)。
- * 森林/庄园等类目条目少、1MB 尾部就装得下,行为与原来一致;
- * 条数设置调大时同步放宽读取范围,否则大日志类目调大条数也看不到更多条目。
- */
-private fun tailReadBytes(): Long =
-    (maxLogEntries * 1024L).coerceIn(MAX_TAIL_BYTES, TAIL_BYTES_CEILING)
 
 /**
  * 从文件尾部读取文本,最多 maxBytes 字节。
@@ -1739,7 +1727,10 @@ private class TodayLogFilter {
  *
  * <p>文件被清空或轮转(长度回退)时自动退回整份重读。
  */
-private class LogTailReader(private val compact: Boolean = false) {
+private class LogTailReader(
+    private val compact: Boolean = false,
+    private val limit: Int = LogWindowPolicy.RECORD_MIN_ENTRIES
+) {
     private val entries = ArrayDeque<LogEntry>()
 
     /** 每个分段已解析到的偏移，下次从这里继续读 */
@@ -1829,7 +1820,7 @@ private class LogTailReader(private val compact: Boolean = false) {
         if (targets.isEmpty()) {
             return
         }
-        val budget = tailReadBytes()
+        val budget = LogWindowPolicy.tailReadBytes(limit)
         val picked = mutableListOf<File>()
         var used = 0L
         for (file in targets.asReversed()) {
@@ -1961,7 +1952,7 @@ private class LogTailReader(private val compact: Boolean = false) {
                 }
             }
             // 超出上限时丢弃最早的条目,保证内存占用可控
-            while (entries.size > maxLogEntries) {
+            while (entries.size > limit) {
                 entries.removeFirst()
             }
         }

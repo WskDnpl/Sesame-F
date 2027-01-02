@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
+import io.github.wskdnpl.sesameh.util.log.LogFailurePolicy;
 import io.github.wskdnpl.sesameh.util.log.LogNoisePolicy;
 import io.github.wskdnpl.sesameh.util.log.LogRedactor;
 import io.github.wskdnpl.sesameh.util.log.LogSegmentPolicy;
@@ -675,20 +676,45 @@ public class Log {
         runtimeOnly(tag + ", " + s);
     }
 
+    /**
+     * 森林/庄园/金豆分类日志里的失败与错误：不再写各自分类文件，集中收进「异常日志」。
+     * <p>总记录仍留一份结果短句，运行日志也保留上下文；异常日志开关关闭时退回原分类文件，
+     * 避免失败记录彻底丢失。
+     */
+    private static boolean writeCategoryFailure(String s) {
+        if (!Boolean.TRUE.equals(io.github.wskdnpl.sesameh.data.AppConfig.INSTANCE.getEnableViewErrorLog())) {
+            return false;
+        }
+        writeError(s);
+        if (!isRecordNoise(s)) {
+            writeTotalLog(withUser(s));
+        }
+        return true;
+    }
+
     public static void forest(String s) {
         countModuleLog();
         // 森林日志里出现封禁提示时，立即触发本轮封禁跳过策略；无论森林记录开关是否开启都要检测。
         io.github.wskdnpl.sesameh.model.base.TaskCommon.checkForestRestrict(s);
+        if (LogFailurePolicy.isFailure(s) && writeCategoryFailure(s)) {
+            return;
+        }
         writeTaggedLog(s, "FOREST", io.github.wskdnpl.sesameh.data.AppConfig.INSTANCE.getEnableForestLog(), forestLogger());
     }
 
     public static void goldenBeans(String s) {
         countModuleLog();
+        if (LogFailurePolicy.isFailure(s) && writeCategoryFailure(s)) {
+            return;
+        }
         writeModuleLog(s, io.github.wskdnpl.sesameh.data.AppConfig.INSTANCE.getEnableGoldenBeansLog(), goldenBeansLogger());
     }
 
     public static void farm(String s) {
         countModuleLog();
+        if (LogFailurePolicy.isFailure(s) && writeCategoryFailure(s)) {
+            return;
+        }
         writeTaggedLog(s, "FARM", io.github.wskdnpl.sesameh.data.AppConfig.INSTANCE.getEnableFarmLog(), farmLogger());
     }
 
