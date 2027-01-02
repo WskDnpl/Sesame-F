@@ -772,7 +772,7 @@ public class AntDodo extends ModelTask {
                                 int taskRemain, String taskDesc) {
         //第1步：黑名单任务跳过（游戏/跳转第三方任务由 TaskAlternative 执行一次后跳过）
         if (AntDodoTaskList.getValue().contains(taskTitle)) {
-            Log.forest("神奇物种🦕跳过[" + taskTitle + "]#已在任务黑名单，可在配置里取消勾选");
+            Log.i("神奇物种🦕跳过[" + taskTitle + "]#已在任务黑名单，可在配置里取消勾选");
             TaskAlternative.handleGameTask(new io.github.wskdnpl.sesameh.model.task.antGame.TaskAlternative.GameTask("AntDodoTaskList",
                     taskTitle, taskDesc, targetUrl, "TODO")
                     .bizKey(taskType)

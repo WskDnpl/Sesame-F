@@ -758,7 +758,7 @@ public final class AntForestGame {
                         if ("无响应".equals(desc)) {
                             Log.record("森林乐园⚠️任务列表本次无响应（补查后仍为空），本轮跳过");
                         } else {
-                            Log.forest("森林乐园⚠️任务列表拉取失败[" + desc + "]");
+                            Log.error("森林乐园⚠️任务列表拉取失败[" + desc + "]");
                         }
                         return;
                     }
@@ -770,13 +770,13 @@ public final class AntForestGame {
                 }
                 JSONObject taskTriggerPlayInfo = jo.optJSONObject("taskTriggerPlayInfo");
                 if (taskTriggerPlayInfo == null || !taskTriggerPlayInfo.has("taskList")) {
-                    Log.forest("森林乐园⚠️任务列表缺少任务明细");
+                    Log.error("森林乐园⚠️任务列表缺少任务明细");
                     return;
                 }
                 JSONArray taskList = taskTriggerPlayInfo.getJSONArray("taskList");
                 // 账号当前没有乐园限定任务，直接收工
                 if (taskList.length() == 0) {
-                    Log.forest("森林乐园🎈当前无限定任务");
+                    Log.i("森林乐园🎈当前无限定任务");
                     return;
                 }
                 if (roundLimit == 0) {
@@ -834,7 +834,7 @@ public final class AntForestGame {
                         if (attempted.add(AntForestV2.blackTaskKey(title))) {
                             MessageUtil.MarkTaskBlackListPermanent("AntForestV2", "AntForestVitalityTaskList",
                                     "森林乐园限定任务", AntForestV2.blackTaskKey(title));
-                            Log.forest("森林乐园⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
+                            Log.i("森林乐园⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
                         }
                         continue;
                     }
@@ -885,7 +885,7 @@ public final class AntForestGame {
                                         .scene("ANTFOREST", "H5"))) {
                                     delegated.add(taskType);
                                     progressed = true;
-                                    Log.forest("森林乐园🎮转交游戏模拟[" + label + "]#待回查领奖");
+                                    Log.i("森林乐园🎮转交游戏模拟[" + label + "]#待回查领奖");
                                 }
                             }
                         } else {
@@ -1086,7 +1086,7 @@ if (delegated.contains(taskType) || (blackList != null && blackList.contains(tit
                 }
             }
             if (!delegated.isEmpty()) {
-                Log.forest("森林乐园⏳游戏模拟已上报待复核[" + String.join(",", delegated) + "]");
+                Log.i("森林乐园⏳游戏模拟已上报待复核[" + String.join(",", delegated) + "]");
             }
         } catch (Throwable th) {
             Log.err(TAG, "queryOptionalPlay err:", th);

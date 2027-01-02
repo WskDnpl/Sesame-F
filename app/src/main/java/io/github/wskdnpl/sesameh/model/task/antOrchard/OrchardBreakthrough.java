@@ -247,7 +247,7 @@ public final class OrchardBreakthrough {
                         fail("查背包", "背包已有道具但读不到实例标识，先停手避免重复兑换");
                         return -1;
                     }
-                    Log.farm("芭芭农场🎯突破[背包已有][" + item.optString("itemName", itemName) + "x" + owned + "]");
+                    Log.i("芭芭农场🎯突破[背包已有][" + item.optString("itemName", itemName) + "x" + owned + "]");
                     String itemResp = queryItem(ITEM_CODE, id);
                     dump("queryItem.bag.resp", itemResp);
                     return attempt(id, ITEM_TIMES);
@@ -259,7 +259,7 @@ public final class OrchardBreakthrough {
                 return -1;
             }
 
-            Log.farm("芭芭农场🎯突破[背包无" + itemName + "][开始兑换][预计" + cost + "g]");
+            Log.i("芭芭农场🎯突破[背包无" + itemName + "][开始兑换][预计" + cost + "g]");
             String issueResp = exchangeItem(strategyCode, benefitCode);
             dump("issue.resp", issueResp);
             if (issueResp == null) {
@@ -313,7 +313,7 @@ public final class OrchardBreakthrough {
                 if (!first.startsWith("SUCCESS")) {
                     fail("道具施肥", first);
                     if (isOverMaxError(first)) {
-                        Log.farm("芭芭农场⚠️突破[仍被一键上限拦]");
+                        Log.error("芭芭农场⚠️突破[仍被一键上限拦]");
                     }
                     return -1;
                 }
@@ -321,7 +321,7 @@ public final class OrchardBreakthrough {
             String desc = jo.optString("resultDesc", "");
             if (isOverMaxError(desc)) {
                 fail("道具施肥", desc);
-                Log.farm("芭芭农场⚠️突破[仍被一键上限拦]");
+                Log.error("芭芭农场⚠️突破[仍被一键上限拦]");
                 return -1;
             }
             int count = parseDailyCount(jo);
@@ -367,6 +367,6 @@ public final class OrchardBreakthrough {
     }
 
     private static void fail(String step, String reason) {
-        Log.farm("芭芭农场⚠️突破失败[" + step + "][" + (reason == null || reason.isEmpty() ? "无返回内容" : reason) + "]");
+        Log.error("芭芭农场⚠️突破失败[" + step + "][" + (reason == null || reason.isEmpty() ? "无返回内容" : reason) + "]");
     }
 }

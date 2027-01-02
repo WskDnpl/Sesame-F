@@ -222,7 +222,7 @@ public class ForestChouChouLe {
                                     break;
                                 }
                                 if (totalVitalityAmount < 20) {
-                                    Log.forest("森林寻宝🧾活力值" + totalVitalityAmount + "不能兑换");
+                                    Log.i("森林寻宝🧾活力值" + totalVitalityAmount + "不能兑换");
                                     break;
                                 }
                                 // 用"本轮已做几次"作 key：同一次兑换重拉列表时会命中同一条当日标记、

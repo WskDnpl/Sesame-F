@@ -42,7 +42,7 @@ public final class GoldenBeansGameCenter {
             JSONObject snapshot = GoldenBeansSupport.parse(GoldenBeansSupport.cachedGameList());
             GoldenBeansResultPolicy.Outcome listOutcome = GoldenBeansResultPolicy.classify(snapshot);
             if (!GoldenBeansResultPolicy.isSuccessLike(listOutcome)) {
-                Log.goldenBeans("金豆乐园⚠️列表查询失败[" + GoldenBeansSupport.describe(snapshot)
+                Log.error("金豆乐园⚠️列表查询失败[" + GoldenBeansSupport.describe(snapshot)
                         + "][" + listOutcome + "]");
                 return false;
             }
@@ -64,7 +64,7 @@ public final class GoldenBeansGameCenter {
                     GoldenBeansResultPolicy.Outcome drawOutcome =
                             GoldenBeansResultPolicy.classify(drawResponse);
                     if (!GoldenBeansResultPolicy.isSuccessLike(drawOutcome)) {
-                        Log.goldenBeans("金豆乐园⚠️抽奖失败[" + GoldenBeansSupport.describe(drawResponse)
+                        Log.error("金豆乐园⚠️抽奖失败[" + GoldenBeansSupport.describe(drawResponse)
                                 + "][" + drawOutcome + "]");
                         if (drawOutcome == GoldenBeansResultPolicy.Outcome.QUOTA_LIMIT) {
                             // 抽奖次数已用尽：本入口无更多可推的抽奖动作
@@ -97,7 +97,7 @@ public final class GoldenBeansGameCenter {
 
                 // 宝箱额度已满：不再上报，直接结束（避免把所有游戏逐个跑一遍）
                 if (quotaLimit > 0 && usedQuota >= quotaLimit) {
-                    Log.goldenBeans("金豆乐园🎮宝箱已满[" + usedQuota + "/" + quotaLimit + "]#不再上报");
+                    Log.i("金豆乐园🎮宝箱已满[" + usedQuota + "/" + quotaLimit + "]#不再上报");
                     return true;
                 }
                 // 无抽奖次数：尝试游戏权益上报

@@ -726,7 +726,7 @@ if (OceanRequestGate.isStopped()) {
             boolean confirmed = TaskAward.confirmReceivedOrBlackList("神奇海洋🐳领取",
                     k -> probeReplicaTaskStatus(taskType), taskType, taskTitle, null, msg -> Log.forest(msg));
             if (!confirmed) {
-                Log.forest("神奇海洋⚠️领取[" + taskTitle + "]失败#"
+                Log.error("神奇海洋⚠️领取[" + taskTitle + "]失败#"
                         + jo.optString("resultDesc", jo.optString("memo", "未知原因")));
             }
             return confirmed;
@@ -1057,7 +1057,7 @@ if (OceanRequestGate.isStopped()) {
                 return false;
             }
             if (outcome == OceanResultPolicy.Outcome.RISK_CONTROL) {
-                Log.forest("神奇海洋🐳命中风控，本轮停止帮清理");
+                Log.error("神奇海洋🐳命中风控，本轮停止帮清理");
                 flagOceanToday("Ocean::HELP_CLEAN_ALL_FRIEND_LIMIT");
                 return false;
             }
@@ -1319,12 +1319,12 @@ try {
                     Log.forest("海洋任务🧾完成[" + taskTitle + "]#帮好友清理垃圾");
                     return true;
                 }
-                Log.forest("海洋任务⚠️未完成[" + taskTitle + "]，本次没找到可清理的好友");
+                Log.error("海洋任务⚠️未完成[" + taskTitle + "]，本次没找到可清理的好友");
                 return false;
             }
             // 限时任务不自动完成（自动完成易触发风控），显式记录而不是静默跳过
             if (taskTitle.startsWith("限时任务：")) {
-                Log.forest("海洋任务⏭️跳过[" + taskTitle + "]，限时任务不自动完成");
+                Log.i("海洋任务⏭️跳过[" + taskTitle + "]，限时任务不自动完成");
                 return false;
             }
             // 其余 TODO 一律尝试完成：原先按中文文案 + taskType 白名单精确分派，服务端一改文案
@@ -1384,7 +1384,7 @@ try {
             if (TaskAlternative.hit(jo, sceneCode)) {
                 return Outcome.UNSUPPORTED;
             }
-            Log.forest("海洋任务⚠️未完成[" + taskTitle + "]，需在支付宝内手动完成");
+            Log.error("海洋任务⚠️未完成[" + taskTitle + "]，需在支付宝内手动完成");
             return Outcome.UNABLE;
         } catch (Throwable t) {
             Log.err(TAG, "finishOceanTask err:", t);
@@ -2099,7 +2099,7 @@ try {
 
                     JSONObject appraiseJo = parse(AntOceanRpcCall.antfishFishAppraise(imageId, seasonId, targetUserId));
                     if (!MessageUtil.checkResultCode(TAG, appraiseJo)) {
-                        Log.forest("海洋摸鱼🐟点赞失败");
+                        Log.error("海洋摸鱼🐟点赞失败");
                         break outer;
                     }
                     // rightsNums 是字符串，按字符串取再转数值
@@ -2461,7 +2461,7 @@ try {
                 JSONObject touchJo = parse(AntOceanRpcCall.antfishTouchfish());
 
                 if (!MessageUtil.checkResultCode(TAG, touchJo)) {
-                    Log.forest("海洋摸鱼🐟摸鱼失败");
+                    Log.error("海洋摸鱼🐟摸鱼失败");
                     break;
                 }
 

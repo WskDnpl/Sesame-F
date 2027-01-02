@@ -36,7 +36,7 @@ public final class OrchardVisitAward {
             }
             if (!probe.optBoolean("canCollect", false)) {
                 if (!Status.hasFlagToday(FLAG_NOTICE)) {
-                    Log.farm("芭芭农场🎁回访奖励[今日暂无可领]");
+                    Log.i("芭芭农场🎁回访奖励[今日暂无可领]");
                     Status.flagToday(FLAG_NOTICE, userId);
                 }
                 Status.flagToday(FLAG_CLAIM, userId);
@@ -50,7 +50,7 @@ public final class OrchardVisitAward {
                     return;
                 }
                 if (!Boolean.TRUE.equals(MessageUtil.checkResultCode(TAG, claim))) {
-                    Log.farm("芭芭农场🎁回访奖励[领取失败"
+                    Log.error("芭芭农场🎁回访奖励[领取失败"
                             + claim.optString("resultDesc", claim.optString("memo", "")) + "]");
                     return;
                 }

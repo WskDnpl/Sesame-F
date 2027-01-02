@@ -44,6 +44,9 @@ public final class SesameSportsWindow {
     /** 模块的体育乐游记流程是否正在跑: 在跑期间出现的 H5 容器一律隐形, 不依赖单次 arm。 */
     private static volatile boolean running = false;
     private static volatile boolean reportedSkip = false;
+    /** 试玩隐形期间每个未命中白名单的页面类名只报一次，既留全线索又不刷屏。 */
+    private static final java.util.Set<String> reportedSkippedClasses =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private static volatile long hiddenLifetimeMs = 45000L;
     private static WeakReference<Activity> lastHidden = new WeakReference<>(null);
     /** 最近一次隐形的容器是否走「移出屏幕」模式（乐园真实试玩需要页面真渲染）。 */
@@ -75,6 +78,7 @@ public final class SesameSportsWindow {
             hiddenLifetimeMs = 45000L;
             lastHidden = new WeakReference<>(null);
             lastHiddenOffscreen = false;
+            reportedSkippedClasses.clear();
             synchronized (hiddenActivities) {
                 hiddenActivities.clear();
             }
@@ -97,6 +101,7 @@ public final class SesameSportsWindow {
         running = true;
         armUntil = 0L;
         reportedSkip = false;
+        reportedSkippedClasses.clear();
         lastHidden = new WeakReference<>(null);
         lastHiddenOffscreen = false;
         synchronized (hiddenActivities) {
@@ -141,6 +146,7 @@ public final class SesameSportsWindow {
         stealthUntilMs = 0L;
         hiddenLifetimeMs = 45000L;
         armUntil = 0L;
+        reportedSkippedClasses.clear();
         lastHidden = new WeakReference<>(null);
         lastHiddenOffscreen = false;
         Log.record("乐园试玩🫥 隐形容器关闭");
@@ -238,9 +244,15 @@ public final class SesameSportsWindow {
             }
         }
         if (!isH5Container(activity)) {
+            String name = activity.getClass().getName();
             if (armed && !reportedSkip) {
                 reportedSkip = true;
-                Log.record("体育乐游记🫥 待命中但未命中容器: " + activity.getClass().getName());
+                Log.record("体育乐游记🫥 待命中但未命中容器: " + name);
+            }
+            // 乐园试玩走 beginStealth 时 armUntil=0，原先只在 armed 时打诊断：
+            // 白名单漏掉真实中转/小程序容器类名时连一条线索都没有，无法定位前台弹窗来源。
+            if (stealth && reportedSkippedClasses.add(name)) {
+                Log.record("乐园试玩🫥 待命中但未命中容器: " + name);
             }
             return;
         }

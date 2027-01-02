@@ -669,7 +669,7 @@ public class GoldenBean {
                 JSONObject taskProgress = minerInfo.optJSONObject("taskProgress");
                 int remainingTimes = taskProgress == null ? 0 : taskProgress.optInt("remainingTimes", 0);
                 boolean canGrab = taskProgress != null && taskProgress.optBoolean("canGrab", false);
-                Log.farm("金豆夺宝⛏️挖一挖状态：剩余次数=" + remainingTimes + " canGrab=" + canGrab);
+                Log.i("金豆夺宝⛏️挖一挖状态：剩余次数=" + remainingTimes + " canGrab=" + canGrab);
                 if (remainingTimes > 0 && canGrab && minerInfo.optJSONObject("currentLevel") != null) {
                     digMine(minerInfo);
                     continue;
@@ -904,7 +904,7 @@ public class GoldenBean {
                         && "TODO".equals(taskStatus)) {
                     String appId = appIdOf(targetUrl);
                     String vendor = vendorOf(appId);
-                    Log.farm("农场金豆🎮[" + title + "]状态=" + taskStatus + " 进度=" + rightsTimes + "/" + rightsTimesLimit
+                    Log.i("农场金豆🎮[" + title + "]状态=" + taskStatus + " 进度=" + rightsTimes + "/" + rightsTimesLimit
                             + " 游戏=" + (appId.isEmpty() ? "?" : appId)
                             + (vendor.isEmpty() ? "" : " 厂商=" + vendor));
                     String probeFlag = "GoldenBean::probeFinish_" + taskType;
@@ -917,7 +917,7 @@ public class GoldenBean {
                     }
                     String manualFlag = "GoldenBean::manual_" + taskType;
                     if (!Status.hasFlagToday(manualFlag)) {
-                        Log.farm("农场金豆🎮[" + title + "]#需真人玩一次（"
+                        Log.i("农场金豆🎮[" + title + "]#需真人玩一次（"
                                 + (vendor.isEmpty() ? "厂商未知" : vendor)
                                 + "，客户端没有上报通道），玩完点「扩展功能 → 手动运行 → 农场金豆夺宝」立刻领奖");
                         Status.flagToday(manualFlag);
@@ -1040,7 +1040,7 @@ public class GoldenBean {
             action = MiniGameVendorReporter.resolveAction(appId, title);
         }
         if (action == null || action.isEmpty()) {
-            Log.farm("抽抽乐🎮[" + title + "]#任务描述匹配不到 actionCode");
+            Log.i("抽抽乐🎮[" + title + "]#任务描述匹配不到 actionCode");
             Status.flagToday("GoldenBean::chouchoule_game_" + taskType);
             return;
         }
@@ -1062,7 +1062,7 @@ public class GoldenBean {
         for (int round = 1; round <= 4; round++) {
             GoldenBeansRequestGate.pause(3000);
             String status = queryChouchouleStatus(taskType);
-            Log.farm("抽抽乐🔄[" + title + "]回查第" + round + "轮 状态=" + status);
+            Log.i("抽抽乐🔄[" + title + "]回查第" + round + "轮 状态=" + status);
             if ("FINISHED".equals(status) || "TO_RECEIVE".equals(status) || "COMPLETED".equals(status)) {
             claimChouchouleAward(taskType, sceneCode, title);
                 return;
@@ -1146,7 +1146,7 @@ public class GoldenBean {
                     if (MessageUtil.checkResultCode(TAG, award)) {
                         Log.farm("抽抽乐🎁领取[" + title + "]成功，抽奖机会+" + awardCount);
                     } else {
-                        Log.farm("抽抽乐🎁领取[" + title + "]失败：" + award.optString("desc", brief(award.toString())));
+                        Log.error("抽抽乐🎁领取[" + title + "]失败：" + award.optString("desc", brief(award.toString())));
                     }
                     GoldenBeansRequestGate.pause(500);
                 }
@@ -1187,15 +1187,15 @@ public class GoldenBean {
             String raw = GoldenBeanRpcCall.finishTask(sceneCode, taskType);
             JSONObject jo = new JSONObject(raw == null ? "{}" : raw);
             if (MessageUtil.checkResultCode(TAG, jo) && (jo.optBoolean("success") || jo.optBoolean("isSuccess"))) {
-                Log.farm("农场金豆🎮[" + title + "]#探针：服务端接受，本条可全自动");
+                Log.i("农场金豆🎮[" + title + "]#探针：服务端接受，本条可全自动");
                 return;
             }
             String desc = jo.optString("desc", "");
             String code = jo.optString("code", "");
             if ("400000040".equals(code) || desc.contains("不支持")) {
-                Log.farm("农场金豆🎮[" + title + "]#探针：服务端不支持客户端提交，只能真人玩");
+                Log.i("农场金豆🎮[" + title + "]#探针：服务端不支持客户端提交，只能真人玩");
             } else {
-                Log.farm("农场金豆🎮[" + title + "]#探针：未通过（" + (desc.isEmpty() ? "无描述" : desc) + "）");
+                Log.i("农场金豆🎮[" + title + "]#探针：未通过（" + (desc.isEmpty() ? "无描述" : desc) + "）");
             }
         } catch (Throwable t) {
             Log.i(TAG, "probeGameZhFinish err:");
@@ -1310,7 +1310,7 @@ public class GoldenBean {
             JSONObject jo = new JSONObject(resp);
             if (isDrawActivityMissing(jo)) {
                 drawMissingDay = TimeUtil.getDateStr();
-                Log.farm("砸蛋活动未开放，今日跳过");
+                Log.i("砸蛋活动未开放，今日跳过");
                 return;
             }
             if (MessageUtil.checkResultCode(TAG, jo)) {
@@ -1389,7 +1389,7 @@ public class GoldenBean {
             // 三档都领完了：只提示一次，后面不再逐档刷「状态=RECEIVED」
             if (!Status.hasFlagToday("GoldenBean::chouchouleAllDone")) {
                 Status.flagToday("GoldenBean::chouchouleAllDone");
-                Log.farm("抽抽乐🎯今日三档都已领取，后续不再逐档打印");
+                Log.i("抽抽乐🎯今日三档都已领取，后续不再逐档打印");
             }
             return;
         }
@@ -1460,7 +1460,7 @@ public class GoldenBean {
                 }
                 if (foundType == null) {
                     if (!quiet) {
-                        Log.farm("抽抽乐🎯找不到「攒 " + require + " 金豆」这一档（可能今日未下发或已领完），跳过");
+                        Log.i("抽抽乐🎯找不到「攒 " + require + " 金豆」这一档（可能今日未下发或已领完），跳过");
                     }
                     return;
                 }
@@ -1472,7 +1472,7 @@ public class GoldenBean {
                         || "TO_RECEIVE".equals(foundStatus);
                 if (!claimable && foundProgress < require) {
                     if (!quiet) {
-                        Log.farm("抽抽乐🎯[" + foundTitle + "]进度=" + foundProgress + "/" + require
+                        Log.i("抽抽乐🎯[" + foundTitle + "]进度=" + foundProgress + "/" + require
                                 + " 不够，不领");
                     }
                     return;
@@ -1483,11 +1483,11 @@ public class GoldenBean {
                             + "（进度=" + foundProgress + "/" + require + "）");
                     return;
                 }
-                Log.farm("抽抽乐🎁领取[" + foundTitle + "]未成功（状态=" + foundStatus + "，进度="
+                Log.error("抽抽乐🎁领取[" + foundTitle + "]未成功（状态=" + foundStatus + "，进度="
                         + foundProgress + "/" + require + "）：" + brief(award.toString()) + "，1.5 秒后重试");
                 sleep(1500);
             }
-            Log.farm("抽抽乐🎁领取重试 6 次仍未成功，放弃这一档");
+            Log.error("抽抽乐🎁领取重试 6 次仍未成功，放弃这一档");
         } catch (Throwable t) {
             Log.printStackTrace(TAG, t);
         }

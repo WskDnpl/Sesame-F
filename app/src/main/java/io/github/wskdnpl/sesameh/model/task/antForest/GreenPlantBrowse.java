@@ -79,7 +79,7 @@ public class GreenPlantBrowse {
                 Status.flagToday(FLAG_DONE);
             } else {
                 // 不落标记：服务端这次没收，下一轮还能再试
-                Log.forest("绿植浏览⚠️领奖失败#下次重试");
+                Log.error("绿植浏览⚠️领奖失败#下次重试");
             }
         } catch (Throwable t) {
             Log.err(TAG, "run err:", t);
@@ -145,7 +145,7 @@ public class GreenPlantBrowse {
             Log.forest("绿植浇水💧已浇水#awardWater[" + jo.optString("awardWater", "?") + "]");
             return true;
         }
-        Log.forest("绿植浇水⚠️浇水未成功#下次重试");
+        Log.error("绿植浇水⚠️浇水未成功#下次重试");
         return false;
     }
 

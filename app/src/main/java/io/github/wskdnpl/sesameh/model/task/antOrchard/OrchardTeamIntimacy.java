@@ -115,7 +115,7 @@ public final class OrchardTeamIntimacy {
                 if (jo != null && ok(jo)) {
                     preferredScene = scene;
                     preferredPost = post;
-                    Log.farm("芭芭农场👥亲密度[查询成功][" + scene + (post ? "/POST" : "/GET") + "]");
+                    Log.i("芭芭农场👥亲密度[查询成功][" + scene + (post ? "/POST" : "/GET") + "]");
                     return jo;
                 }
             }
@@ -159,10 +159,10 @@ public final class OrchardTeamIntimacy {
             }
             if (!ok(info)) {
                 if (ret.contains("NotInTeamPlantError")) {
-                    Log.farm("芭芭农场👥亲密度[非合种队伍][跳过]");
+                    Log.i("芭芭农场👥亲密度[非合种队伍][跳过]");
                     Status.flagToday(FLAG_INTIMACY, userId);
                 } else {
-                    Log.farm("芭芭农场⚠️亲密度[队伍查询失败" + ret + "]");
+                    Log.error("芭芭农场⚠️亲密度[队伍查询失败" + ret + "]");
                 }
                 return;
             }
@@ -177,7 +177,7 @@ public final class OrchardTeamIntimacy {
                 Status.flagToday(roleTag(isCaptain, userId));
             }
             if (!data.optBoolean("enableIntimacy", false)) {
-                Log.farm("芭芭农场👥亲密度[队伍未开启]");
+                Log.i("芭芭农场👥亲密度[队伍未开启]");
                 Status.flagToday(FLAG_INTIMACY, userId);
                 return;
             }
@@ -186,7 +186,7 @@ public final class OrchardTeamIntimacy {
             int remain = data.optInt("totalTeamCanRewardAmount", 0);
             int pending = countCanReward(data.optJSONArray("rewardList"));
             if (pending <= 0 || remain <= 0) {
-                Log.farm("芭芭农场👥亲密度[今日无可领][" + intimacy + "/" + maxIntimacy + "]");
+                Log.i("芭芭农场👥亲密度[今日无可领][" + intimacy + "/" + maxIntimacy + "]");
                 Status.flagToday(FLAG_INTIMACY, userId);
                 return;
             }
@@ -201,14 +201,14 @@ public final class OrchardTeamIntimacy {
                 rounds++;
                 JSONObject resp = call(API_TEAM_REWARD, preferredScene, preferredPost);
                 if (resp == null) {
-                    Log.farm("芭芭农场👥亲密度[领取无返回][已领" + gained + "g][下轮重试]");
+                    Log.error("芭芭农场👥亲密度[领取无返回][已领" + gained + "g][下轮重试]");
                     if (gained > 0) {
                         Status.flagToday(FLAG_INTIMACY, userId);
                     }
                     return;
                 }
                 if (!ok(resp)) {
-                    Log.farm("芭芭农场⚠️亲密度[领取失败" + retOf(resp) + "][已领" + gained + "g]");
+                    Log.error("芭芭农场⚠️亲密度[领取失败" + retOf(resp) + "][已领" + gained + "g]");
                     if (gained > 0) {
                         Status.flagToday(FLAG_INTIMACY, userId);
                     }
@@ -217,12 +217,12 @@ public final class OrchardTeamIntimacy {
                 JSONObject after = call(API_TEAM_INFO, preferredScene, preferredPost);
                 JSONObject afterData = after == null ? null : after.optJSONObject("data");
                 if (afterData == null) {
-                    Log.farm("芭芭农场👥亲密度[已发请求][额度未核对][停止]");
+                    Log.i("芭芭农场👥亲密度[已发请求][额度未核对][停止]");
                     break;
                 }
                 int newLeft = afterData.optInt("totalTeamCanRewardAmount", left);
                 if (newLeft >= left) {
-                    Log.farm("芭芭农场👥亲密度[额度未变" + left + "g][停止重试]");
+                    Log.i("芭芭农场👥亲密度[额度未变" + left + "g][停止重试]");
                     break;
                 }
                 gained += left - newLeft;
@@ -239,7 +239,7 @@ public final class OrchardTeamIntimacy {
             } else if (left <= 0) {
                 Status.flagToday(FLAG_INTIMACY, userId);
             } else {
-                Log.farm("芭芭农场👥亲密度[未领到][剩余" + left + "g][下轮重试]");
+                Log.i("芭芭农场👥亲密度[未领到][剩余" + left + "g][下轮重试]");
             }
         } catch (Throwable t) {
             Log.i(TAG, "claim err: " + t);

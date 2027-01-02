@@ -140,7 +140,7 @@ final class AntForestWater {
 
                 String resultCode = jo.optString("resultCode", "");
                 if (resultCode.isEmpty()) {
-                    Log.forest("好友浇水🚿响应异常: " + jo.optString("error", "无错误码") + " " + jo.optString("resultDesc", ""));
+                    Log.error("好友浇水🚿响应异常: " + jo.optString("error", "无错误码") + " " + jo.optString("resultDesc", ""));
                     Log.i(TAG, "好友浇水响应: " + jo);
                     break label;
                 }
@@ -165,7 +165,7 @@ final class AntForestWater {
                         Statistics.addData(Statistics.DataType.WATERED, waterEnergy);
                         break;
                     case "WATERING_TIMES_LIMIT":
-                        Log.forest("好友浇水🚿今日给[" + UserIdMap.getMaskName(userId) + "]浇水已达上限");
+                        Log.i("好友浇水🚿今日给[" + UserIdMap.getMaskName(userId) + "]浇水已达上限");
                         wateredTimes = 3;
                         break label;
                     case "WATERING_USER_LIMIT":
@@ -196,7 +196,7 @@ final class AntForestWater {
             return;
         }
         Status.flagToday("forest::notFriend::" + userId);
-        Log.forest("好友浇水🚿[" + UserIdMap.getMaskName(userId) + "]已不是好友，今日不再浇水");
+        Log.i("好友浇水🚿[" + UserIdMap.getMaskName(userId) + "]已不是好友，今日不再浇水");
     }
 
     /** 浇水能量档位对应的能量类型 ID */

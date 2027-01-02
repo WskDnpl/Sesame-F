@@ -304,7 +304,7 @@ public final class FriendCleanup {
                 return a.name.compareTo(b.name);
             });
 
-            Log.forest("好友清理🧹候选" + candidates.size() + "人"
+            Log.i("好友清理🧹候选" + candidates.size() + "人"
                     + (dryRun ? "（预演）" : "，准备删除"));
             int shown = 0;
             for (Candidate c : candidates) {
@@ -312,7 +312,7 @@ public final class FriendCleanup {
                     break;
                 }
                 if (shown++ >= 50) {
-                    Log.forest("好友清理🧹……其余" + (candidates.size() - 50) + "人未逐条打印");
+                    Log.i("好友清理🧹……其余" + (candidates.size() - 50) + "人未逐条打印");
                     break;
                 }
                 Log.forest("好友清理🧹[" + (dryRun ? c.displayName : c.name) + "]#"
@@ -586,7 +586,7 @@ public final class FriendCleanup {
             Object rpcService = ApplicationHook.getServiceObject(
                     "com.alipay.mobile.framework.service.common.RpcService");
             if (rpcService == null) {
-                Log.forest("好友清理⚠️删除失败[" + candidate.name + "]：RpcService 不可用");
+                Log.error("好友清理⚠️删除失败[" + candidate.name + "]：RpcService 不可用");
                 return false;
             }
             Class<?> manageClass = XHelpers.findClass(
@@ -604,7 +604,7 @@ public final class FriendCleanup {
 
             Object result = XHelpers.callMethod(manageService, "handleRelation", req);
             if (result == null) {
-                Log.forest("好友清理⚠️删除失败[" + candidate.name + "]：返回为空");
+                Log.error("好友清理⚠️删除失败[" + candidate.name + "]：返回为空");
                 return false;
             }
             Object codeObj = XHelpers.getObjectField(result, "resultCode");
@@ -621,7 +621,7 @@ public final class FriendCleanup {
                 }
             } catch (Throwable ignored) {
             }
-            Log.forest("好友清理⚠️删除失败[" + candidate.name + "](" + resultCode + ")" + desc);
+            Log.error("好友清理⚠️删除失败[" + candidate.name + "](" + resultCode + ")" + desc);
         } catch (io.github.wskdnpl.sesameh.util.TaskCancelledException e) {
             throw e;
         } catch (Throwable t) {

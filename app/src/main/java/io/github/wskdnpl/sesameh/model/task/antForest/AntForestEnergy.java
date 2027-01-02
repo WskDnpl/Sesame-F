@@ -385,7 +385,7 @@ final class AntForestEnergy {
                             if (WhackMole.closeWhackMole()) {
                                 Log.forest("6秒拼手速🧾关闭成功");
                             } else {
-                                Log.forest("6秒拼手速⚠️关闭失败");
+                                Log.error("6秒拼手速⚠️关闭失败");
                             }
                         }
                     }
@@ -483,7 +483,7 @@ final class AntForestEnergy {
                 if ("302".equals(code) || "NOT_FRIEND".equals(code) || "非好友".equals(memo)) {
                     if (!Status.hasFlagToday("forest::notFriend::" + userId)) {
                         Status.flagToday("forest::notFriend::" + userId);
-                        Log.forest("[" + UserIdMap.getMaskName(userId) + "]已不是好友，今日不再尝试收取");
+                        Log.i("[" + UserIdMap.getMaskName(userId) + "]已不是好友，今日不再尝试收取");
                     }
                     return userHomeObject;
                 }
@@ -491,7 +491,7 @@ final class AntForestEnergy {
                 // 空对象=请求被本地闸门拦下（根本没发出去），其它=服务端业务失败
                 noteSkipReason("主页响应异常[" + describeHome(userHomeObject) + "]");
                 if (Objects.equals(userId, host.selfId)) {
-                    Log.forest("收取自己能量⚠️主页响应异常[" + describeHome(userHomeObject)
+                    Log.error("收取自己能量⚠️主页响应异常[" + describeHome(userHomeObject)
                             + "]#本轮自己能量未收取");
                 }
                 return userHomeObject;
@@ -500,10 +500,10 @@ final class AntForestEnergy {
             long serverTime = userHomeObject.optLong("now", -1);
             if (!ForestCollectPolicy.isUsableServerTime(serverTime)) {
                 if (Objects.equals(userId, host.selfId)) {
-                    Log.forest("收取自己能量⚠️自己主页无有效时间戳，本轮跳过自己能量");
+                    Log.error("收取自己能量⚠️自己主页无有效时间戳，本轮跳过自己能量");
                     noteSkipReason("自己主页无有效时间戳");
                 } else {
-                    Log.forest("[" + UserIdMap.getMaskName(userId) + "]好友主页无有效时间戳，本轮跳过");
+                    Log.error("[" + UserIdMap.getMaskName(userId) + "]好友主页无有效时间戳，本轮跳过");
                 }
                 return null;
             }
@@ -633,7 +633,7 @@ final class AntForestEnergy {
                     // 主页缺 bubbles 字段：记原因，避免「没收到」被当成「没有能量」
                     noteSkipReason("主页缺少bubbles字段[" + UserIdMap.getMaskName(userId) + "]");
                     if (Objects.equals(userId, host.selfId)) {
-                        Log.forest("收取自己能量⚠️自己主页缺少bubbles字段#本轮自己能量未收取");
+                        Log.error("收取自己能量⚠️自己主页缺少bubbles字段#本轮自己能量未收取");
                     }
                     return userHomeObject;
                 }
@@ -1178,7 +1178,7 @@ final class AntForestEnergy {
                         return;
                     }
                     if ("PARAM_ILLEGAL2".equals(resultCode)) {
-                        Log.forest("[" + username + "]" + "能量已被收取,取消重试 错误:" + jo.optString("resultDesc", ""));
+                        Log.error("[" + username + "]" + "能量已被收取,取消重试 错误:" + jo.optString("resultDesc", ""));
                         return;
                     }
                     String resultDesc = jo.optString("resultDesc", "");
@@ -1211,7 +1211,7 @@ final class AntForestEnergy {
 
                 JSONArray jaBubbles = jo.optJSONArray("bubbles");
                 if (jaBubbles == null) {
-                    Log.forest("[" + username + "]收取回包缺少气泡列表，跳过本次结果");
+                    Log.error("[" + username + "]收取回包缺少气泡列表，跳过本次结果");
                     return;
                 }
                 // 干净回包：降档后的恢复按实际正常请求累计，不必干等 10 分钟衰减
@@ -1266,7 +1266,7 @@ final class AntForestEnergy {
                         host.addRoundCollected(collected);
                         Statistics.addData(Statistics.DataType.COLLECTED, collected);
                     } else {
-                        Log.forest("一键收取[" + username + "]的能量失败，好友：" + userId + "，气泡：" + newBubbleIdList);
+                        Log.error("一键收取[" + username + "]的能量失败，好友：" + userId + "，气泡：" + newBubbleIdList);
                     }
                     if (!newBubbleIdList.isEmpty()) {
                         if (ForestCollectPolicy.canRobAgain(collectEnergyEntity.getCollectCount())) {
@@ -1311,7 +1311,7 @@ final class AntForestEnergy {
                         host.addRoundCollected(collected);
                         Statistics.addData(Statistics.DataType.COLLECTED, collected);
                     } else {
-                        Log.forest("收取[" + username + "]的能量失败");
+                        Log.error("收取[" + username + "]的能量失败");
                         Log.i(TAG, "收取失败详情: UserID=" + userId + ", BubbleId=" + bubble.optLong("id", 0L));
                     }
                     if (bubble.optBoolean("canBeRobbedAgain", false)) {

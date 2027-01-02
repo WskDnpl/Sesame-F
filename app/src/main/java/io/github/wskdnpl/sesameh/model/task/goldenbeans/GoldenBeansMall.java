@@ -86,12 +86,12 @@ public final class GoldenBeansMall {
         GoldenBeansSupport.pause(interval);
         JSONObject jo = GoldenBeansSupport.parse(GoldenBeansSupport.cachedMallItems(0, PAGE_SIZE));
         if (!GoldenBeansSupport.ok(jo)) {
-            Log.goldenBeans("金豆商城⚠️商品列表获取失败[" + GoldenBeansSupport.describe(jo) + "]");
+            Log.error("金豆商城⚠️商品列表获取失败[" + GoldenBeansSupport.describe(jo) + "]");
             return null;
         }
         JSONArray itemList = jo.optJSONArray("itemInfoVOList");
         if (itemList == null) {
-            Log.goldenBeans("金豆商城⚠️商品列表结构异常");
+            Log.error("金豆商城⚠️商品列表结构异常");
             return null;
         }
         JSONArray result = new JSONArray();
@@ -146,7 +146,7 @@ public final class GoldenBeansMall {
         if (saved) {
             if (added > 0) {
                 AlipayGoldenBeansMallItem.clear();
-                Log.goldenBeans("同步权益🉑金豆商城可兑列表[新增" + added + "]");
+                Log.i("同步权益🉑金豆商城可兑列表[新增" + added + "]");
             }
             GoldenBeansSupport.flagToday(FLAG_CATALOGUE);
         }
@@ -172,11 +172,11 @@ public final class GoldenBeansMall {
             return false;
         }
         if (item.optBoolean("needMoney", false)) {
-            Log.goldenBeans("金豆商城⏭️跳过需附加人民币商品[" + name + "]");
+            Log.i("金豆商城⏭️跳过需附加人民币商品[" + name + "]");
             return false;
         }
         if (dayLeft == 0) {
-            Log.goldenBeans("金豆商城⏭️今日已兑完[" + name + "]");
+            Log.i("金豆商城⏭️今日已兑完[" + name + "]");
             return false;
         }
         if (dailyLimit > 0) {
@@ -202,7 +202,7 @@ public final class GoldenBeansMall {
             GoldenBeansResultPolicy.Outcome outcome = GoldenBeansResultPolicy.classify(jo);
             if (!GoldenBeansResultPolicy.isSuccessLike(outcome)) {
                 TodayLedger.failure("商城兑换[" + name + "]：" + GoldenBeansSupport.describe(jo));
-                Log.goldenBeans("金豆商城🎁兑换失败[" + name + "]#" + GoldenBeansSupport.describe(jo)
+                Log.error("金豆商城🎁兑换失败[" + name + "]#" + GoldenBeansSupport.describe(jo)
                         + "][" + outcome + "]");
                 if (GoldenBeansResultPolicy.shouldStopDay(outcome)) {
                     // 单个商品额度用尽：只停该商品，不拖累同轮其它商品

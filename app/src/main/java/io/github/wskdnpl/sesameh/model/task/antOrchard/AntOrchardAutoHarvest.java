@@ -104,14 +104,14 @@ public class AntOrchardAutoHarvest {
                     Log.i(TAG, "闸门已熔断，不跳转兑换页");
                 } else if (!Status.hasFlagToday(FLAG_EXCHANGE_PAGE_OPENED)) {
                     Status.flagToday(FLAG_EXCHANGE_PAGE_OPENED);
-                    Log.farm(LOG_TAG + "有待兑换" + pending + "次[跳转前台兑换页]");
+                    Log.i(LOG_TAG + "有待兑换" + pending + "次[跳转前台兑换页]");
                     openUrl(FIXED_EXCHANGE_URL);
                     OrchardRequestGate.pause(getRandomDelay());
                 } else {
-                    Log.farm(LOG_TAG + "待兑换" + pending + "次，今日已跳转过兑换页，不再重复弹出");
+                    Log.i(LOG_TAG + "待兑换" + pending + "次，今日已跳转过兑换页，不再重复弹出");
                 }
             } else if (pending < 0) {
-                Log.farm(LOG_TAG + "静默获取失败，跳过跳转兑换页（避免反复弹页）");
+                Log.error(LOG_TAG + "静默获取失败，跳过跳转兑换页（避免反复弹页）");
             }
 
             if (enableAutoPlant) {
@@ -170,7 +170,7 @@ public class AntOrchardAutoHarvest {
 
             if (isAlreadyInTeam(jo)) {
                 Status.flagToday(FLAG_TEAM_PLANT);
-                Log.farm(LOG_TAG + "当前为合种账号，今日不再单独种植");
+                Log.i(LOG_TAG + "当前为合种账号，今日不再单独种植");
                 return false;
             }
             if (MessageUtil.checkResultCode(TAG, jo) && jo.optBoolean("success", false)) {
@@ -186,10 +186,10 @@ public class AntOrchardAutoHarvest {
                 if (desc.contains("已经领养了一个种子")) {
                     // 已经有在种的果树：不是失败，当天不再反复选种（日志里曾一天刷 55 次）
                     Status.flagToday(FLAG_PLANT_TOAST);
-                    Log.farm(LOG_TAG + "已有在种种子[" + seedName + "]，今日不再重复种植");
+                    Log.i(LOG_TAG + "已有在种种子[" + seedName + "]，今日不再重复种植");
                     return true;
                 }
-                Log.farm(LOG_TAG + "失败[" + seedName + "][" + desc + "]");
+                Log.error(LOG_TAG + "失败[" + seedName + "][" + desc + "]");
                 return false;
             }
         } catch (Throwable t) {

@@ -681,7 +681,7 @@ public class SesameAlchemy {
                     final String gameChannel = "GOLDENBEAN_ZHIMA";
                     int rightsTimes = task.optInt("rightsTimes", 0);
                     int rightsTimesLimit = Math.max(1, task.optInt("rightsTimesLimit", 1));
-                    Log.goldenBeans("炼金金豆🎮[" + title + "]状态=" + taskStatus
+                    Log.i("炼金金豆🎮[" + title + "]状态=" + taskStatus
                             + " 进度=" + rightsTimes + "/" + rightsTimesLimit
                             + " 奖励=" + task.optString("awardCount"));
                     if ("RECEIVED".equals(taskStatus)) {
@@ -838,7 +838,7 @@ public class SesameAlchemy {
             if (appId == null) {
                 String unknownFlag = "SesameAlchemy::gameUnknown_" + taskId;
                 if (!Status.hasFlagToday(unknownFlag)) {
-                    Log.goldenBeans("炼金金豆🎮[" + title + "]#暂无已知上报通道，需人工完成一次后才有记录");
+                    Log.i("炼金金豆🎮[" + title + "]#暂无已知上报通道，需人工完成一次后才有记录");
                     Status.flagToday(unknownFlag);
                 }
                 return true;
@@ -859,7 +859,7 @@ public class SesameAlchemy {
                 Log.i("炼金金豆🎮[" + title + "]#厂商上报失败，渠道=" + gameChannel);
                 return false; // 不打标记：换个渠道或下次启动再试
             }
-            Log.goldenBeans("炼金金豆🎮[" + title + "]#厂商上报 " + done + "/3，渠道=" + gameChannel);
+            Log.i("炼金金豆🎮[" + title + "]#厂商上报 " + done + "/3，渠道=" + gameChannel);
             Status.flagToday("SesameAlchemy::game_" + taskId);
             return true;
         }
@@ -899,7 +899,7 @@ public class SesameAlchemy {
             JSONArray taskList = jo.optJSONArray("taskList");
             if (taskList == null) {
                 // 列表异常时不要静默当成「没进展」，留一行日志便于排查
-                Log.goldenBeans("炼金金豆🔄回查[" + title + "]#任务列表为空，第" + round + "轮");
+                Log.i("炼金金豆🔄回查[" + title + "]#任务列表为空，第" + round + "轮");
                 GATE.sleep();
                 continue;
             }
@@ -913,7 +913,7 @@ public class SesameAlchemy {
                 String status = task.optString("taskStatus");
                 int times = task.optInt("rightsTimes", 0);
                 int limit = Math.max(1, task.optInt("rightsTimesLimit", 1));
-                Log.goldenBeans("炼金金豆🔄回查[" + title + "]第" + round + "轮 状态=" + status + " 进度=" + times + "/" + limit);
+                Log.i("炼金金豆🔄回查[" + title + "]第" + round + "轮 状态=" + status + " 进度=" + times + "/" + limit);
                 if ("RECEIVED".equals(status)) {
                     return;
                 }
@@ -927,7 +927,7 @@ public class SesameAlchemy {
             }
             if (!found) {
                 // 任务已不在列表里（通常代表当天被处理完），没必要继续查
-                Log.goldenBeans("炼金金豆🔄回查[" + title + "]#任务已不在列表，停止回查");
+                Log.i("炼金金豆🔄回查[" + title + "]#任务已不在列表，停止回查");
                 return;
             }
             // 本轮有明确状态但暂不可领：按节拍等待下一轮，避免同轮连打

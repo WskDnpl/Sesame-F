@@ -3721,7 +3721,7 @@ public class AntFarm extends ModelTask {
                             || TaskAlternative.isTransactionTask(sceneCode)) {
                         MessageUtil.MarkTaskBlackListPermanent("AntFarm", "AntFarmDrawMachineTaskList",
                                 "庄园乐园限定任务", title);
-                        Log.farm("小鸡乐园⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
+                        Log.i("小鸡乐园⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
                         continue;
                     }
 
@@ -3837,7 +3837,7 @@ public class AntFarm extends ModelTask {
             }
             int quotaCanUse = drawRights.optInt("quotaCanUse");
             if (quotaCanUse <= 0) {
-                Log.farm("小鸡乐园🎁[开宝箱]暂无可开宝箱#待攒够箱子");
+                Log.i("小鸡乐园🎁[开宝箱]暂无可开宝箱#待攒够箱子");
                 return Outcome.UNABLE;
             }
             int opened = 0;
@@ -4239,14 +4239,14 @@ public class AntFarm extends ModelTask {
         try {
             JSONObject jo = new JSONObject(AntFarmRpcCall.queryDrawMachineActivity(otherScenes, scene));
             if (!MessageUtil.checkMemo(TAG, jo)) {
-                Log.farm("抽抽乐⚠️获取抽奖次数失败[scene=" + scene + "]#"
+                Log.error("抽抽乐⚠️获取抽奖次数失败[scene=" + scene + "]#"
                         + jo.optString("memo", jo.optString("resultDesc", "未知错误"))
                         + (ServerGuard.isReplay(jo) ? "（接口冷却回放，未实际请求）" : ""));
                 return;
             }
             int drawTimes = jo.optInt("drawTimes", 0);
             if (drawTimes <= 0) {
-                Log.farm("抽抽乐⏭️[scene=" + scene + "]当前可抽次数为0");
+                Log.i("抽抽乐⏭️[scene=" + scene + "]当前可抽次数为0");
                 return;
             }
             for (int i = 0; i < drawTimes; i++) {
@@ -4404,11 +4404,11 @@ public class AntFarm extends ModelTask {
                                 Log.farm("抽抽乐🧾完成[" + title + "]");
                             } else {
                                 todoSkipped++;
-                                Log.farm("抽抽乐⏳待复核[" + title + "]");
+                                Log.i("抽抽乐⏳待复核[" + title + "]");
                             }
                         } else {
                             todoSkipped++;
-                            Log.farm("抽抽乐⏳游戏任务未上报[" + title + "]#留待下轮重试");
+                            Log.i("抽抽乐⏳游戏任务未上报[" + title + "]#留待下轮重试");
                         }
                         FarmRequestGate.pause(2000);
                         continue;
@@ -4444,7 +4444,7 @@ public class AntFarm extends ModelTask {
                             MessageUtil.MarkTaskBlackListPermanent("AntFarm", "AntFarmDrawMachineTaskList",
                                     "庄园装扮抽抽乐任务", title);
                             todoSkipped++;
-                            Log.farm("抽抽乐⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
+                            Log.i("抽抽乐⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
                             continue;
                         }
                         // 服务端偶发返回 limit==times 的 TODO 任务，此时仍尝试一次，避免有任务却整轮不执行
@@ -4479,7 +4479,7 @@ public class AntFarm extends ModelTask {
                             Log.farm("抽抽乐🧾完成[" + title + "]");
                         } else {
                             todoSkipped++;
-                            Log.farm("抽抽乐⚠️未完成[" + title + "]，需在支付宝内手动完成");
+                            Log.error("抽抽乐⚠️未完成[" + title + "]，需在支付宝内手动完成");
                         }
                     } else {
                         todoDone++;
@@ -4510,7 +4510,7 @@ public class AntFarm extends ModelTask {
                 Log.farm("装扮抽奖🎖️领取[" + title + "]奖励");
                 return true;
             }
-            Log.farm("抽抽乐⚠️领取[" + title + "]失败#"
+            Log.error("抽抽乐⚠️领取[" + title + "]失败#"
                     + jo.optString("memo", jo.optString("resultDesc", "未知错误"))
                     + (ServerGuard.isReplay(jo) ? "（接口冷却回放，未实际请求）" : ""));
         } catch (Throwable t) {
@@ -4646,7 +4646,7 @@ public class AntFarm extends ModelTask {
                     String skuName = sku.optString("skuName");
 
                     if (isNoEnoughPoint(sku) || (cent > 0 && totalCent < cent)) {
-                        Log.farm("兑换[" + labelType + "]类最高价值[" + skuName + "]碎片不足(持有" + (totalCent / 100) + "需" + (cent / 100) + ")");
+                        Log.i("兑换[" + labelType + "]类最高价值[" + skuName + "]碎片不足(持有" + (totalCent / 100) + "需" + (cent / 100) + ")");
                         return false;
                     }
                     break;
@@ -4668,7 +4668,7 @@ public class AntFarm extends ModelTask {
 
                     // 【核心逻辑】：如果当前项买不起，直接 return 停止，不再尝试后续更便宜的项目
                     if (isNoEnoughPoint(sku) || (cent > 0 && totalCent < cent)) {
-                        Log.farm("剩余碎片不足以兑换[" + labelType + "]类优先级项 [" + skuName + "] (需 " + (cent / 100) + ")，停止后续兑换任务");
+                        Log.i("剩余碎片不足以兑换[" + labelType + "]类优先级项 [" + skuName + "] (需 " + (cent / 100) + ")，停止后续兑换任务");
                         return false;
                     }
 
@@ -4966,7 +4966,7 @@ public class AntFarm extends ModelTask {
             if (count <= 0) {
                 return;
             }
-            Log.farm("雇佣小鸡👷[当前可雇佣小鸡数量:" + count + "只]");
+            Log.i("雇佣小鸡👷[当前可雇佣小鸡数量:" + count + "只]");
             if (foodStock < 50) {
                 Log.record("饲料不足，暂不雇佣");
                 return;
@@ -5007,7 +5007,7 @@ public class AntFarm extends ModelTask {
             } while (hasNext && count > 0);
 
             if (count > 0) {
-                Log.farm("没有足够的小鸡可以雇佣");
+                Log.i("没有足够的小鸡可以雇佣");
             }
         } catch (Throwable t) {
             Log.err(TAG, "hireAnimal err:", t);
@@ -5121,7 +5121,7 @@ public class AntFarm extends ModelTask {
                             Log.farm("小鸡乐园🎁开宝箱得[" + awardLog + "]");
                             FarmRequestGate.pause(3000);
                         } else {
-                            Log.farm("小鸡乐园开启宝箱失败: " + drawRes.optString("desc"));
+                            Log.error("小鸡乐园开启宝箱失败: " + drawRes.optString("desc"));
                             openFailed = true;
                             break; // 开启失败则退出循环
                         }
@@ -5369,7 +5369,7 @@ public class AntFarm extends ModelTask {
                             Log.record("一起拿小鸡饲料🥡 [送饲料：" + UserIdMap.getMaskName(userId) + "]");
                         }
                         else {
-                            Log.farm("邀请失败：" + jo);
+                            Log.error("邀请失败：" + jo);
                             break;
                         }
                         userIdList.remove(randomIndex);
@@ -5931,10 +5931,10 @@ public class AntFarm extends ModelTask {
                 // 是否继续重试交给统一的退避策略：达到上限才置标记，避免「一次失败整天不试」
                 if (!FarmToolBackoff.shouldRetry(failCount, MAX_FAMILY_SHARE_ATTEMPT)) {
                     Status.flagToday("antFarm::familyShareToFriends");
-                    Log.farm("家庭分享🏠邀请已连续失败" + failCount + "次，今日不再尝试");
+                    Log.error("家庭分享🏠邀请已连续失败" + failCount + "次，今日不再尝试");
                 } else {
                     Status.setIntFlagToday(FLAG_FAMILY_SHARE_FAIL_COUNT, failCount);
-                    Log.farm("家庭分享🏠邀请全部失败(第" + failCount + "/" + MAX_FAMILY_SHARE_ATTEMPT + "次)，稍后重试");
+                    Log.error("家庭分享🏠邀请全部失败(第" + failCount + "/" + MAX_FAMILY_SHARE_ATTEMPT + "次)，稍后重试");
                 }
             }
         } catch (Throwable t) {
@@ -5979,7 +5979,7 @@ public class AntFarm extends ModelTask {
                 syncFamilyStatus(groupId);
                 return true;
             }
-            Log.farm("亲密家庭🏠[小鸡睡觉]#失败:" + jo.optString("memo"));
+            Log.error("亲密家庭🏠[小鸡睡觉]#失败:" + jo.optString("memo"));
         } catch (Throwable t) {
             Log.err(TAG, "familySleep err:", t);
         }

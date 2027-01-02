@@ -96,7 +96,7 @@ public class ExtensionsHandle {
             }
             JSONArray ja = jo.getJSONArray("treeItems");
             if (ja.length() == 0) {
-                Log.forest("新树上苗🌱[当前没有新树上苗信息!]");
+                Log.i("新树上苗🌱[当前没有新树上苗信息!]");
                 return;
             }
             for (int i = 0; i < ja.length(); i++) {
@@ -171,7 +171,7 @@ public class ExtensionsHandle {
                 }
                 int currentBudget = exchangeableTree.optInt("currentBudget", 0);
                 String region = exchangeableTree.optString("region", "");
-                Log.forest("树苗查询🌱[" + region + "-" + treeName + "]#剩余:" + currentBudget);
+                Log.i("树苗查询🌱[" + region + "-" + treeName + "]#剩余:" + currentBudget);
             }
         } catch (Throwable t) {
             Log.err(TAG, "queryTreeForExchange err:", t);
@@ -192,7 +192,7 @@ public class ExtensionsHandle {
                 if (!areaTrees.has(regionKey)) {
                     JSONObject region = regionConfig.getJSONObject(regionKey);
                     String regionName = region.optString("regionName");
-                    Log.forest("未解锁地区🗺️[" + regionName + "]");
+                    Log.i("未解锁地区🗺️[" + regionName + "]");
                 }
             }
         } catch (Throwable t) {
@@ -216,7 +216,7 @@ public class ExtensionsHandle {
                     String itemName = jo.optString("itemName");
                     String region = jo.optString("region");
                     String organization = jo.optString("organization");
-                    Log.forest("未解锁项目🐘[" + region + "-" + itemName + "]#" + organization);
+                    Log.i("未解锁项目🐘[" + region + "-" + itemName + "]#" + organization);
                 }
             }
         } catch (Throwable t) {

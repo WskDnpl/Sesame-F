@@ -748,7 +748,7 @@ final class AntForestTask {
             return () -> {
                 String jumpUrl = bizInfo == null ? "" : bizInfo.optString("taskJumpUrl", "");
                 if (!jumpUrl.isEmpty()) {
-                    Log.forest("森林任务🧭[" + taskTitle + "]#外跳类，尝试第三方任务上报");
+                    Log.i("森林任务🧭[" + taskTitle + "]#外跳类，尝试第三方任务上报");
                     boolean sent = LinkTaskAlternative.completeThirdPartyJump(
                             new LinkTaskAlternative.GameTask("AntForestVitalityTaskList", taskTitle,
                                     bizInfo.optString("taskDesc"), jumpUrl, "TODO"));
@@ -809,7 +809,7 @@ final class AntForestTask {
                 return true;
             }
         }
-        Log.forest("森林任务⏳[" + taskType + "]#行为已发但列表未确认，下次运行重试");
+        Log.i("森林任务⏳[" + taskType + "]#行为已发但列表未确认，下次运行重试");
         return false;
     }
 
@@ -859,7 +859,7 @@ final class AntForestTask {
         try {
             String status = queryYouthForestTaskStatus(route);
             if (status.isEmpty()) {
-                Log.forest("青春特权道具[跳过]" + route.displayName + " 未匹配到对应任务类型");
+                Log.i("青春特权道具[跳过]" + route.displayName + " 未匹配到对应任务类型");
                 return;
             }
             boolean isReceived = TaskStatus.RECEIVED.name().equals(status);
@@ -874,7 +874,7 @@ final class AntForestTask {
                 Status.flagToday("vitalityTask::" + route.firstTaskType);
                 Log.forest("青春特权道具[" + route.displayName + "]已领取");
             } else {
-                Log.forest("青春特权道具[" + route.displayName + "]未领取 状态=" + status);
+                Log.i("青春特权道具[" + route.displayName + "]未领取 状态=" + status);
             }
         } catch (Throwable t) {
             Log.err(TAG, "queryYouthForestTask err:", t);
@@ -1008,7 +1008,7 @@ final class AntForestTask {
             }
             // 真正的失败（任务下架、不可做、参数被拒）才计入自动拉黑的连续确认
             MessageUtil.checkResultCodeAndMarkTaskBlackList("AntForestVitalityTaskList", AntForestV2.blackTaskKey(taskTitle), jo);
-            Log.forest("完成任务[" + taskTitle + "]失败");
+            Log.error("完成任务[" + taskTitle + "]失败");
             return Outcome.UNABLE;
         } catch (Throwable t) {
             Log.err(TAG, "finishTask err:", t);

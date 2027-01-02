@@ -78,7 +78,7 @@ public final class GoldenBeansTasks {
         try {
             JSONObject indexJo = GoldenBeansSupport.cachedHome(entry);
             if (!GoldenBeansSupport.ok(indexJo)) {
-                Log.goldenBeans("金豆[" + entry.alias + "]主页⚠️查询失败["
+                Log.error("金豆[" + entry.alias + "]主页⚠️查询失败["
                         + GoldenBeansSupport.describe(indexJo) + "]");
                 return false;
             }
@@ -129,12 +129,12 @@ public final class GoldenBeansTasks {
         try {
             JSONObject signInfo = indexJo.optJSONObject("signInfo");
             if (signInfo == null) {
-                Log.goldenBeans("金豆[" + entry.alias + "]签到⚠️未返回签到信息");
+                Log.error("金豆[" + entry.alias + "]签到⚠️未返回签到信息");
                 return null;
             }
             JSONArray signList = signInfo.optJSONArray("signList");
             if (signList == null) {
-                Log.goldenBeans("金豆[" + entry.alias + "]签到⚠️签到列表为空");
+                Log.error("金豆[" + entry.alias + "]签到⚠️签到列表为空");
                 return null;
             }
             for (int i = 0; i < signList.length(); i++) {
@@ -145,14 +145,14 @@ public final class GoldenBeansTasks {
                 String signKey = sign.optString("signKey", "").trim();
                 if (signKey.isEmpty()) {
                     signFailed = true;
-                    Log.goldenBeans("金豆[" + entry.alias + "]签到⚠️缺少服务端密钥");
+                    Log.error("金豆[" + entry.alias + "]签到⚠️缺少服务端密钥");
                     return null;
                 }
                 JSONObject signResponse = GoldenBeansSupport.parse(
                         goldenbeansRpcCall.checkInOf(entry.bizType, entry.source, signKey));
                 if (!GoldenBeansSupport.ok(signResponse)) {
                     signFailed = true;
-                    Log.goldenBeans("金豆[" + entry.alias + "]签到⚠️失败["
+                    Log.error("金豆[" + entry.alias + "]签到⚠️失败["
                             + GoldenBeansSupport.describe(signResponse) + "]");
                     return null;
                 }
@@ -177,7 +177,7 @@ public final class GoldenBeansTasks {
                 } else {
                     // 已提交签到但服务端未确认：视为未完成，下轮重试（重试只会得到"已签到"，无副作用）
                     signFailed = true;
-                    Log.goldenBeans("金豆[" + entry.alias + "]签到⚠️未通过服务端状态确认");
+                    Log.error("金豆[" + entry.alias + "]签到⚠️未通过服务端状态确认");
                 }
                 return syncResponse;
             }
@@ -214,13 +214,13 @@ public final class GoldenBeansTasks {
                 triggerType = goldenbeansRpcCall.TRIGGER_MARKETING_POPUP;
             }
             if (taskId.isEmpty()) {
-                Log.goldenBeans("金豆[" + entry.alias + "]弹窗⚠️缺少服务端任务标识");
+                Log.error("金豆[" + entry.alias + "]弹窗⚠️缺少服务端任务标识");
                 return true;
             }
             JSONObject triggerResponse = GoldenBeansSupport.parse(goldenbeansRpcCall.fireOf(
                     entry.bizType, entry.source, taskId, triggerType));
             if (!GoldenBeansSupport.ok(triggerResponse)) {
-                Log.goldenBeans("金豆[" + entry.alias + "]弹窗⚠️触发失败[" + taskId + "]"
+                Log.error("金豆[" + entry.alias + "]弹窗⚠️触发失败[" + taskId + "]"
                         + GoldenBeansSupport.describe(triggerResponse));
                 return false;
             }
@@ -233,7 +233,7 @@ public final class GoldenBeansTasks {
                 Log.goldenBeans("金豆[" + entry.alias + "]弹窗🖱️点击[" + taskId + "]");
             } else {
                 // 触发请求已发出，仅回查失败：不再重试，避免重复触发
-                Log.goldenBeans("金豆[" + entry.alias + "]弹窗⚠️回查失败[" + taskId + "]");
+                Log.error("金豆[" + entry.alias + "]弹窗⚠️回查失败[" + taskId + "]");
             }
             return true;
         } catch (Throwable th) {
@@ -261,14 +261,14 @@ public final class GoldenBeansTasks {
             JSONObject syncJo = GoldenBeansSupport.parse(goldenbeansRpcCall.pullOfVersion(
                     entry.bizType, entry.source, version, "FARM_TASK", "TASK_LIST"));
             if (!GoldenBeansSupport.ok(syncJo)) {
-                Log.goldenBeans("金豆[" + entry.alias + "]任务⚠️列表查询失败["
+                Log.error("金豆[" + entry.alias + "]任务⚠️列表查询失败["
                         + GoldenBeansSupport.describe(syncJo) + "]");
                 return false;
             }
             JSONArray freshList = fetchFreshTaskList(entry);
             JSONArray taskList = freshList != null ? freshList : syncJo.optJSONArray("taskList");
             if (taskList == null) {
-                Log.goldenBeans("金豆[" + entry.alias + "]任务⚠️未返回任务列表");
+                Log.error("金豆[" + entry.alias + "]任务⚠️未返回任务列表");
                 return true;
             }
 
@@ -350,7 +350,7 @@ public final class GoldenBeansTasks {
                     if (isPayTask(taskId) || TaskAlternative.isTransactionTask(taskId)) {
                         MessageUtil.MarkTaskBlackListPermanent("goldenbeans", "GoldenBeansTaskList",
                                 "金豆夺宝任务", taskName);
-                        Log.goldenBeans("金豆[" + entry.alias + "]任务⏭️[" + taskName
+                        Log.i("金豆[" + entry.alias + "]任务⏭️[" + taskName
                                 + "]交易/支付类#不申报，已永久拉黑");
                         continue;
                     }
@@ -399,7 +399,7 @@ public final class GoldenBeansTasks {
                         handled++;
                         changed = true;
                     } else {
-                        Log.goldenBeans("金豆[" + entry.alias + "]任务⚠️[" + taskName + "]完成失败["
+                        Log.error("金豆[" + entry.alias + "]任务⚠️[" + taskName + "]完成失败["
                                 + (actionType.isEmpty() ? "UNKNOWN" : actionType) + "]");
                         unresolved = true;
                     }
@@ -503,7 +503,7 @@ public final class GoldenBeansTasks {
             JSONObject jo = GoldenBeansSupport.parse(goldenbeansRpcCall.homeFromAppHome());
             if (!GoldenBeansSupport.ok(jo)) {
                 // 请求失败不写标记：原实现先 flag 再请求，一次网络失败当天就不再尝试
-                Log.goldenBeans("金豆[" + entry.alias + "]任务⚠️常用来访失败["
+                Log.error("金豆[" + entry.alias + "]任务⚠️常用来访失败["
                         + GoldenBeansSupport.describe(jo) + "]#下轮重试");
                 return;
             }
@@ -538,7 +538,7 @@ public final class GoldenBeansTasks {
                 return true;
             }
             String appId = appIdOf(targetUrl);
-            Log.goldenBeans("金豆[" + entry.alias + "]任务🎮[" + taskName + "]状态=TODO 进度=" + done + "/" + limit
+            Log.i("金豆[" + entry.alias + "]任务🎮[" + taskName + "]状态=TODO 进度=" + done + "/" + limit
                     + " 游戏=" + (appId.isEmpty() ? "?" : appId));
             // 炼金入口的小游戏任务（ZHIMA_youxi_*）只有炼金专用渠道会被支付宝记账，
             // 复用会员模块里已验证的上报实现（原「炼金金豆」入口，现合并到本模块）
@@ -606,7 +606,7 @@ public final class GoldenBeansTasks {
             } else {
                 return false;
             }
-            Log.goldenBeans("金豆[" + entry.alias + "]任务🎮[" + title + "]走gamesapi2上报#目标[" + eggCount + "]");
+            Log.i("金豆[" + entry.alias + "]任务🎮[" + title + "]走gamesapi2上报#目标[" + eggCount + "]");
             int successes = game.reportSync("金豆任务:" + title, eggCount,
                     reportChannel(entry));
             if (successes > 0) {
@@ -662,7 +662,7 @@ public final class GoldenBeansTasks {
             return false;
         }
         int need = Math.max(1, limit - done);
-        Log.goldenBeans("金豆[" + entry.alias + "]任务🎮[" + title + "]走厂商上报："
+        Log.i("金豆[" + entry.alias + "]任务🎮[" + title + "]走厂商上报："
                 + MiniGameVendorReporter.sdkName(appId) + " action=" + action + " 次数=" + need);
         boolean vendorOk = MiniGameVendorReporter.report(appId, title, reportChannel(entry), action, need,
                 "GoldenBeansTaskList");
@@ -671,7 +671,7 @@ public final class GoldenBeansTasks {
             return true;
         }
         // 上报失败不写当日标记、不当成已处理：交回常规完成流程，下轮还能重试
-        Log.goldenBeans("金豆[" + entry.alias + "]任务🎮[" + title + "]厂商上报未成功#不写当日标记");
+        Log.error("金豆[" + entry.alias + "]任务🎮[" + title + "]厂商上报未成功#不写当日标记");
         return false;
     }
 
@@ -768,7 +768,7 @@ public final class GoldenBeansTasks {
             }
             // 其它错误码（支付/配置类）= 真做不了，仍计入自动拉黑
             MessageUtil.checkResultCodeAndMarkTaskBlackList("GoldenBeansTaskList", taskId, jo);
-            Log.goldenBeans("金豆[" + entry.alias + "]任务⚠️[" + taskName + "]完成失败[" + failMessage + "]");
+            Log.error("金豆[" + entry.alias + "]任务⚠️[" + taskName + "]完成失败[" + failMessage + "]");
             return Outcome.UNABLE;
         } catch (Throwable th) {
             Log.i(GoldenBeansSupport.TAG, "finishTask err:");
@@ -944,7 +944,7 @@ public final class GoldenBeansTasks {
                 return true;
             }
             GoldenBeansResultPolicy.Outcome claimOutcome = GoldenBeansResultPolicy.classify(jo);
-            Log.goldenBeans("金豆[" + entry.alias + "]任务⚠️领取[" + taskName + "]失败["
+            Log.error("金豆[" + entry.alias + "]任务⚠️领取[" + taskName + "]失败["
                     + GoldenBeansSupport.describe(jo) + "][" + claimOutcome + "]");
         } catch (Throwable th) {
             Log.i(GoldenBeansSupport.TAG, "claimAward err:");

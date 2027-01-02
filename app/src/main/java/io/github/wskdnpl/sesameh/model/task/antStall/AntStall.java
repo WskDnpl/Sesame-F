@@ -1173,7 +1173,7 @@ public class AntStall extends ModelTask {
                     // 600000029 一对一邀请受限 / 600000031 邀请过于频繁：均为当日终态
                     flagStallToday("stall::shareP2PLimit");
                     String desc = StallResultPolicy.descOf(jo);
-                    Log.farm("新村助力🛑" + (desc.isEmpty() ? "助力受限" : desc) + "，今日不再继续助力");
+                    Log.i("新村助力🛑" + (desc.isEmpty() ? "助力受限" : desc) + "，今日不再继续助力");
                     return;
                 }
                 flagStallToday("stall::shareP2PLimit::" + friendUserId);

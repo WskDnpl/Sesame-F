@@ -556,7 +556,7 @@ public final class AntForestPatrol {
                     return;
                 }
                 tasksMayHaveChanged = true;
-                Log.forest("新版保护地🌲掷骰[" + roll.optInt("diceNumber") + "]剩余" + roll.optInt("totalDiceCount") + "次");
+                Log.i("新版保护地🌲掷骰[" + roll.optInt("diceNumber") + "]剩余" + roll.optInt("totalDiceCount") + "次");
                 ForestRequestGate.pause(500);
                 state = new JSONObject(AntForestRpcCall.queryMonopolyEntryInfo());
                 if (!MessageUtil.checkResultCode(TAG, state)) {
@@ -905,7 +905,7 @@ public final class AntForestPatrol {
             // 交易/履约类：不申报（伪申报会被服务端判风险），直接交自动黑名单
             if (TaskAlternative.isTransactionTask(taskType)) {
                 // 底线：交易/支付类一次即永久拉黑，绝不伪造
-                Log.forest("新版保护地🌲⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
+                Log.i("新版保护地🌲⏭️交易/履约类[" + title + "]#不申报，已永久拉黑");
                 MessageUtil.MarkTaskBlackListPermanent("AntForestV2", "MonopolyTaskList", "新版保护地任务",
                         AntForestV2.blackTaskKey(title));
                 return false;
@@ -1078,7 +1078,7 @@ public final class AntForestPatrol {
             }
             int collected = collect.optInt("collectedEnergy", -1);
             if (collected < 0) {
-                Log.forest("新版动物伙伴🦩领取成功但缺少实际到账量，不计入统计");
+                Log.error("新版动物伙伴🦩领取成功但缺少实际到账量，不计入统计");
                 return;
             }
             if (collected > 0) {

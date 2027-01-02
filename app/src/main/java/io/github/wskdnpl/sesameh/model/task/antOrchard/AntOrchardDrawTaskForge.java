@@ -146,7 +146,7 @@ public class AntOrchardDrawTaskForge {
             OrchardRequestGate.pause(playSeconds * 1000L);
             AntOrchardRpcCall.submitDrawGameDuration(gameId, FAKE_PLAY_SEC, CH_INFO);
             AntOrchardRpcCall.submitDrawGameEvent(gameId, "game_play", playSeconds * 1000L, null);
-            Log.farm("农场抽抽乐🎮[" + taskName + "]已伪造游玩 " + playSeconds + "s(game_id=" + gameId + ")");
+            Log.i("农场抽抽乐🎮[" + taskName + "]已伪造游玩 " + playSeconds + "s(game_id=" + gameId + ")");
             return true;
         } catch (Throwable t) {
             Log.err(TAG, "forgeGamePlay err:", t);
@@ -164,10 +164,10 @@ public class AntOrchardDrawTaskForge {
             Log.err(TAG, "浏览计时时长解析失败:", t);
         }
         if (seconds <= 0 || seconds > MAX_VISIT_WAIT_SEC) {
-            Log.farm("农场抽抽乐⏱️[" + taskName + "]下发时长异常(" + seconds + "s)，跳过等待");
+            Log.i("农场抽抽乐⏱️[" + taskName + "]下发时长异常(" + seconds + "s)，跳过等待");
             return false;
         }
-        Log.farm("农场抽抽乐⏱️[" + taskName + "]按浏览时长等待 " + seconds + "s 后报完成");
+        Log.i("农场抽抽乐⏱️[" + taskName + "]按浏览时长等待 " + seconds + "s 后报完成");
         OrchardRequestGate.pause(seconds * 1000L);
         return true;
     }

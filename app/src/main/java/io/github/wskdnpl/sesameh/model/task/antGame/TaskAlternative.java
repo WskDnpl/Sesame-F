@@ -1265,7 +1265,7 @@ public final class TaskAlternative {
                             // 试玩是后台线程轮询：走统一节拍，熔断后也能及时退出
                             TaskAlternativeRequestGate.pause(1000L);
                         }
-                        Log.forest("森林乐园⏳试玩任务[" + task.title
+                        Log.i("森林乐园⏳试玩任务[" + task.title
                                 + "]#真实试玩等待超时，状态=" + lastStatus);
                     } finally {
                         SesameSportsWindow.endStealth();

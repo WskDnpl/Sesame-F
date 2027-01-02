@@ -364,12 +364,12 @@ public class MessageUtil {
             case "AntDodo":
             case "ProtectEcology":
             case "WhackMole":
-                Log.forest(s);
+                Log.error(s);
                 break;
             case "AntFarm":
             case "AntStall":
             case "AntOrchard":
-                Log.farm(s);
+                Log.error(s);
                 break;
             case "金豆夺宝":
                 Log.goldenBeans(s);
@@ -460,7 +460,7 @@ public class MessageUtil {
             case "AntDodoTaskList":
             case "AntOceanAntiepTaskList":
             case "AntOceanFishBlackList":
-                Log.forest(message);
+                Log.i(message);
                 break;
             case "AntFarmDoFarmTaskList":
             case "AntFarmDrawMachineTaskList":
@@ -470,7 +470,7 @@ public class MessageUtil {
             case "OrchardChouChouLeTaskList":
             case "AntOrchardDrawTaskList":
             case "GoldenBeansTaskList":
-                Log.farm(message);
+                Log.i(message);
                 break;
             default:
                 Log.other(message);

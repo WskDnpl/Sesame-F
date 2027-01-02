@@ -154,7 +154,7 @@ public final class GameTaskCompleter {
             // 否则每日 1 次的额度会被一次失败用掉，当天再没有重试机会，
             // 日志还会让人误以为已经做过
             boolean accepted = isSuccess(component) || isSuccess(eventResp);
-            Log.farm("游戏任务▶️[" + name + "]#进入游戏中心 appId=" + appId
+            Log.i("游戏任务▶️[" + name + "]#进入游戏中心 appId=" + appId
                     + " component=" + brief(component) + " event=" + brief(eventResp)
                     + " duration=" + brief(durationResp)
                     + " 厂商=" + (vendorSupported ? "已上报(" + vendorOk + ")" : "无适配")
@@ -189,7 +189,7 @@ public final class GameTaskCompleter {
             data.put("bizParam", biz.toString());
             data.put("ttid", TB_TTID);
             String resp = request("mtop.aplatform.taobaolife.get", data.toString());
-            Log.farm("跳转任务↗️[" + name + "]#" + brief(resp));
+            Log.i("跳转任务↗️[" + name + "]#" + brief(resp));
             if (GameTaskCompleterRequestGate.isStopped() || resp.isEmpty()) {
                 return false;
             }

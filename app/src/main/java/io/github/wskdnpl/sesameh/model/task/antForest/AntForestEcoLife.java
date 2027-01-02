@@ -40,7 +40,7 @@ final class AntForestEcoLife {
             }
             JSONObject data = jo.getJSONObject("data");
             if (!data.getBoolean("openStatus")) {
-                Log.forest("绿色任务☘未开通");
+                Log.i("绿色任务☘未开通");
                 jo = new JSONObject(EcoLifeRpcCall.openEcolife());
                 if (!MessageUtil.checkResultCode(TAG, jo)) {
                     return;
@@ -140,7 +140,7 @@ final class AntForestEcoLife {
 
             dishImage = TokenConfig.getRandomDishImage();
             if (dishImage == null) {
-                Log.forest("光盘行动💿请先完成一次光盘打卡");
+                Log.i("光盘行动💿请先完成一次光盘打卡");
                 return;
             }
             // 上传餐前照片

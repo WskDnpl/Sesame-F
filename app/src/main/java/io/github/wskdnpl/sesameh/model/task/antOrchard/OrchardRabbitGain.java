@@ -114,7 +114,7 @@ public final class OrchardRabbitGain {
                 }
             }
             if (amount >= 0 && maxAmount > 0 && amount + EPS < maxAmount) {
-                Log.farm("芭芭农场🐰兔子[未满" + fmt(amount) + "/" + maxAmount + "g]");
+                Log.i("芭芭农场🐰兔子[未满" + fmt(amount) + "/" + maxAmount + "g]");
                 return;
             }
             if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < START_HOUR) {
@@ -146,7 +146,7 @@ public final class OrchardRabbitGain {
                 Log.farm("芭芭农场🐰兔子#收取[" + got + "g]");
                 Status.setIntFlagToday(FLAG_COUNT, used + 1);
             } else {
-                Log.farm("芭芭农场🐰兔子收取未成功" + (data == null ? "无data" : data.toString()));
+                Log.error("芭芭农场🐰兔子收取未成功" + (data == null ? "无data" : data.toString()));
             }
         } catch (Throwable t) {
             OrchardRequestGate.recordFailure();

@@ -57,7 +57,7 @@ public final class FarmOrchardLink {
 
             CuisineTask task = queryTask();
             if (task == null) {
-                Log.farm("芭芭农场📋联动[未下发]今日跳过");
+                Log.i("芭芭农场📋联动[未下发]今日跳过");
                 Status.flagToday(FLAG_DONE);
                 return;
             }
@@ -72,7 +72,7 @@ public final class FarmOrchardLink {
 
             if (STATUS_TODO.equals(task.status)) {
                 if (reserveLastWatering) {
-                    Log.farm("芭芭农场💩施肥[219保留][本轮让路]");
+                    Log.i("芭芭农场💩施肥[219保留][本轮让路]");
                     return;
                 }
                 if (!spreadOnce()) {
@@ -120,10 +120,10 @@ public final class FarmOrchardLink {
         }
         String desc = jo.optString("resultDesc", jo.optString("desc", ""));
         if (desc.contains("次数已经用完") || desc.contains("次数用完")) {
-            Log.farm("芭芭农场💩施肥[次数用尽]");
+            Log.i("芭芭农场💩施肥[次数用尽]");
             Status.flagToday(FLAG_DONE);
         } else {
-            Log.farm("芭芭农场💩施肥未成功[" + desc + "], 留待下轮");
+            Log.error("芭芭农场💩施肥未成功[" + desc + "], 留待下轮");
         }
         return false;
     }
@@ -140,7 +140,7 @@ public final class FarmOrchardLink {
             Log.farm("芭芭农场🎁领取[" + parseFoodName(jo) + "]" + count + "份");
             Status.flagToday(FLAG_DONE);
         } else {
-            Log.farm("芭芭农场🎁领取未成功[" + jo.optString("desc", "") + "], 留待下轮");
+            Log.error("芭芭农场🎁领取未成功[" + jo.optString("desc", "") + "], 留待下轮");
         }
     }
 

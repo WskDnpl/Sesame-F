@@ -711,7 +711,7 @@ public class AntForestV2 extends ModelTask {
                                                 addRoundCollected(collected);
                                                 Statistics.addData(Statistics.DataType.COLLECTED, collected);
                                             } else {
-                                                Log.forest("收取[我]的浇水金球失败");
+                                                Log.error("收取[我]的浇水金球失败");
                                             }
                                         }
                                         break;
@@ -753,7 +753,7 @@ public class AntForestV2 extends ModelTask {
                                                 addRoundCollected(collected);
                                                 Statistics.addData(Statistics.DataType.COLLECTED, collected);
                                             } else {
-                                                Log.forest("收取[" + friendShowName + "]的复活回赠金球失败");
+                                                Log.error("收取[" + friendShowName + "]的复活回赠金球失败");
                                             }
                                         }
                                         break;

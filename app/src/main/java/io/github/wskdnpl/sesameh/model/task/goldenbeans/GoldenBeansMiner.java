@@ -26,20 +26,20 @@ public final class GoldenBeansMiner {
         try {
             JSONObject indexJo = GoldenBeansSupport.parse(goldenbeansRpcCall.minerHome());
             if (!GoldenBeansSupport.ok(indexJo)) {
-                Log.goldenBeans("金猫矿工⚠️首页查询失败[" + GoldenBeansSupport.describe(indexJo) + "]");
+                Log.error("金猫矿工⚠️首页查询失败[" + GoldenBeansSupport.describe(indexJo) + "]");
                 return;
             }
             if (!indexJo.has("enabled")) {
-                Log.goldenBeans("金猫矿工⚠️响应缺少enabled");
+                Log.error("金猫矿工⚠️响应缺少enabled");
                 return;
             }
             if (!indexJo.optBoolean("enabled", false)) {
-                Log.goldenBeans("金猫矿工⏸️服务端未启用");
+                Log.i("金猫矿工⏸️服务端未启用");
                 return;
             }
             JSONObject minerInfo = indexJo.optJSONObject("minerInfo");
             if (minerInfo == null) {
-                Log.goldenBeans("金猫矿工⚠️响应缺少矿工信息");
+                Log.error("金猫矿工⚠️响应缺少矿工信息");
                 return;
             }
             // 先赚额外挖矿次数，再重取首页按最新剩余次数执行原抓取逻辑
@@ -52,7 +52,7 @@ public final class GoldenBeansMiner {
             }
             JSONObject taskProgress = minerInfo.optJSONObject("taskProgress");
             if (taskProgress == null || !taskProgress.has("canGrab") || !taskProgress.has("remainingTimes")) {
-                Log.goldenBeans("金猫矿工⚠️响应缺少可抓取状态");
+                Log.error("金猫矿工⚠️响应缺少可抓取状态");
                 return;
             }
             if (!taskProgress.optBoolean("canGrab", false)) {
@@ -76,7 +76,7 @@ public final class GoldenBeansMiner {
             JSONObject currentLevel = minerInfo.optJSONObject("currentLevel");
             JSONArray items = currentLevel != null ? currentLevel.optJSONArray("items") : null;
             if (items == null) {
-                Log.goldenBeans("金猫矿工⚠️首页缺少items");
+                Log.error("金猫矿工⚠️首页缺少items");
                 return;
             }
             List<String> beanItemIds = new ArrayList<>();
@@ -105,7 +105,7 @@ public final class GoldenBeansMiner {
                 GoldenBeansResultPolicy.Outcome grabOutcome =
                         GoldenBeansResultPolicy.classify(grabResponse);
                 if (!GoldenBeansResultPolicy.isSuccessLike(grabOutcome)) {
-                    Log.goldenBeans("金猫矿工⚠️抓取失败[" + GoldenBeansSupport.describe(grabResponse)
+                    Log.error("金猫矿工⚠️抓取失败[" + GoldenBeansSupport.describe(grabResponse)
                             + "][" + grabOutcome + "]");
                     return;
                 }
@@ -119,12 +119,12 @@ public final class GoldenBeansMiner {
                 }
                 JSONObject updated = grabResponse.optJSONObject("taskProgress");
                 if (updated == null || !updated.has("canGrab") || !updated.has("remainingTimes")) {
-                    Log.goldenBeans("金猫矿工⚠️响应缺少可抓取状态");
+                    Log.error("金猫矿工⚠️响应缺少可抓取状态");
                     return;
                 }
                 int updatedRemaining = updated.optInt("remainingTimes", remainingTimes);
                 if (updatedRemaining >= remainingTimes) {
-                    Log.goldenBeans("金猫矿工⚠️次数未推进[" + remainingTimes + "→" + updatedRemaining + "]");
+                    Log.error("金猫矿工⚠️次数未推进[" + remainingTimes + "→" + updatedRemaining + "]");
                     return;
                 }
                 remainingTimes = updatedRemaining;

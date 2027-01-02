@@ -644,7 +644,7 @@ public final class OrchardTeam {
                         "农场合种👥队友退队冷却中，稍后重试加入[" + UserIdMap.getShowName(captainUid) + "]");
                 return;
             }
-            Log.farm("农场合种⚠️邀请校验失败[" + UserIdMap.getShowName(captainUid) + "][" + desc + "]");
+            Log.error("农场合种⚠️邀请校验失败[" + UserIdMap.getShowName(captainUid) + "][" + desc + "]");
             removeInbox(state, captainUid);
             saveState(uid, state);
             return;
@@ -659,7 +659,7 @@ public final class OrchardTeam {
         if (!joined) {
             String desc = safeResult(join);
             item.put("lastAttemptAt", now);
-            Log.farm("农场合种⚠️加入队伍失败[" + UserIdMap.getShowName(captainUid) + "][" + desc + "]");
+            Log.error("农场合种⚠️加入队伍失败[" + UserIdMap.getShowName(captainUid) + "][" + desc + "]");
             // 明确失效类错误：清掉旧邀请，等待队长下个 24 小时周期重新生成
             if (isInviteExpired(joinCode, desc)) {
                 removeInbox(state, captainUid);
@@ -861,10 +861,10 @@ public final class OrchardTeam {
             if (ok) {
                 sentCount++;
                 attempts.put(target, attempts.optInt(target, 0) + 1);
-                Log.farm("农场合种👥已发送邀请给[" + UserIdMap.getShowName(target) + "]");
+                Log.i("农场合种👥已发送邀请给[" + UserIdMap.getShowName(target) + "]");
             } else {
                 failedCount++;
-                Log.farm("农场合种⚠️发送邀请失败[" + UserIdMap.getShowName(target) + "]");
+                Log.error("农场合种⚠️发送邀请失败[" + UserIdMap.getShowName(target) + "]");
             }
         }
         invite.put("sent", sent);

@@ -102,7 +102,7 @@ final class AntForestProp {
                     if (cardLimit > 0) {
                         int used = Status.getIntFlagToday("continuousUseCard::count::" + propGroupType);
                         if (used >= cardLimit) {
-                            Log.forest("连续兑换道具卡🌟[" + propGroupType + "]今日已用满[" + used + "/" + cardLimit + "]#停止");
+                            Log.i("连续兑换道具卡🌟[" + propGroupType + "]今日已用满[" + used + "/" + cardLimit + "]#停止");
                             return;
                         }
                     }
@@ -148,7 +148,7 @@ final class AntForestProp {
                         if (cardLimit > 0) {
                             int used = Status.getIntFlagToday("continuousUseCard::count::" + propGroupType);
                             if (used >= cardLimit) {
-                                Log.forest("连续兑换道具卡🌟[" + propGroupType + "]今日已用满[" + used + "/" + cardLimit + "]#停止");
+                                Log.i("连续兑换道具卡🌟[" + propGroupType + "]今日已用满[" + used + "/" + cardLimit + "]#停止");
                                 return;
                             }
                         }
@@ -599,7 +599,7 @@ final class AntForestProp {
                     host.totalHelpCollected += helped;
                     Statistics.addData(Statistics.DataType.HELPED, helped);
                 } else {
-                    Log.forest("帮[" + UserIdMap.getMaskName(targetUserId) + "]收取失败");
+                    Log.error("帮[" + UserIdMap.getMaskName(targetUserId) + "]收取失败");
                     Log.i(TAG, "帮收取失败详情: UserID=" + targetUserId + ", BubbleId=" + bubbleId);
                 }
             } else {

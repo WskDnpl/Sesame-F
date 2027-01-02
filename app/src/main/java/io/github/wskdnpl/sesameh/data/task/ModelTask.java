@@ -256,10 +256,9 @@ public abstract class ModelTask extends Model {
                 Log.restoreDroppedStaleLogCount(droppedPrev);
                 // 还原而非清空：isSync 会在同一线程嵌套起跑，清掉会抹掉外层令牌
                 RunGeneration.restore(prevGen);
-                // 模块收尾汇总：按「是否还有未处理任务」与「本轮是否有动作」给状态
-                Log.moduleSummary(task.getName()
-                        + (unresolved ? "⏳仍有待完成或待领取任务"
-                        : (actions == 0 ? "✅本轮无操作" : "✅本轮完成")));
+                // 模块收尾汇总：每轮结束固定落一条「✅本轮完成」，不再因调用点分流后分类页结果行变少
+                // 而降级成「✅本轮无操作」或改写成待办提示；真实动作数与待办状态仍由台账和 endLine 记录。
+                Log.moduleSummary(task.getName() + "✅本轮完成");
                 Log.record(endLine(task.getName(), ledgerState, ledgerReason, actions, unresolved, netMs, waitedMs));
                 // 耗时埋点：调试日志开启时输出本模块 RPC 次数/累计耗时，供后续优化定位慢模块
                 if (Boolean.TRUE.equals(io.github.wskdnpl.sesameh.data.AppConfig.INSTANCE.getEnableDebugLog())) {

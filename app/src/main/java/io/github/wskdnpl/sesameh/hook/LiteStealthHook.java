@@ -12,6 +12,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
+import io.github.wskdnpl.sesameh.util.Log;
 import io.github.wskdnpl.sesameh.util.XHelpers;
 import io.github.wskdnpl.sesameh.util.compat.XC_MethodHook;
 
@@ -29,6 +30,11 @@ public final class LiteStealthHook {
 
     /** 与 SesameSportsWindow.STEALTH_MARKER 保持一致。 */
     private static final String MARKER = "sesame_stealth_until";
+    private static final String TAG = "STEALTH";
+
+    /** 隐形有效期内每个未命中白名单的子进程页面类名只报一次，便于补齐真实容器类名。 */
+    private static final java.util.Set<String> reportedSkippedClasses =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     private LiteStealthHook() {
     }
@@ -41,12 +47,23 @@ public final class LiteStealthHook {
                         protected void beforeHookedMethod(MethodHookParam param) {
                             try {
                                 Activity activity = (Activity) param.args[0];
-                                if (activity == null || !isContainer(activity)) {
+                                if (activity == null) {
                                     return;
                                 }
-                                if (markerUntil(activity) <= System.currentTimeMillis()) {
+                                long until = markerUntil(activity);
+                                if (until <= System.currentTimeMillis()) {
                                     return;
                                 }
+                                String name = activity.getClass().getName();
+                                if (!isContainer(activity)) {
+                                    // 之前子进程完全静默：真实容器类名没命中白名单时，
+                                    // 运行日志里连一条线索都没有，无法定位前台弹窗来源。
+                                    if (reportedSkippedClasses.add(name)) {
+                                        Log.record("乐园试玩🫥[子进程] 待命中但未命中容器: " + name);
+                                    }
+                                    return;
+                                }
+                                Log.record("乐园试玩🫥[子进程] 命中容器, 开始隐形: " + name);
                                 runOnUi(activity, () -> applyHidden(activity));
                                 postHide(activity, 80L);
                                 postHide(activity, 260L);
@@ -57,14 +74,22 @@ public final class LiteStealthHook {
                             }
                         }
                     });
-        } catch (Throwable ignored) {
+            Log.record("乐园试玩🫥[子进程] 隐形 Hook 已安装");
+        } catch (Throwable t) {
+            Log.err(TAG, "乐园试玩🫥[子进程] 隐形 Hook 安装失败", t);
         }
     }
 
+    /** 与 SesameSportsWindow.isH5Container 保持一致，避免子进程打开的容器漏网。 */
     private static boolean isContainer(Activity activity) {
         String name = activity.getClass().getName();
-        return name.contains("XRiverActivity") || name.contains("H5Activity")
-                || name.contains("Nebula") || name.contains("nebulax");
+        return name.contains("H5Activity")
+                || name.contains("H5PageActivity")
+                || name.contains("XRiverActivity")
+                || name.contains("Nebula")
+                || name.contains("nebulacore")
+                || name.contains("nebulax")
+                || name.contains("SchemeLauncherActivity");
     }
 
     private static long markerUntil(Activity activity) {
@@ -137,6 +162,7 @@ public final class LiteStealthHook {
                     }
                     long until = markerUntil(activity);
                     if (until <= System.currentTimeMillis()) {
+                        reportedSkippedClasses.clear();
                         activity.finish();
                         return;
                     }

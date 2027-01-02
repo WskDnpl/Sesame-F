@@ -246,7 +246,7 @@ public final class OrchardChangeSeed {
             dump("list.resp", listResp);
             if (listResp == null) {
                 lastFailTime = System.currentTimeMillis();
-                Log.farm("芭芭农场🔄换种失败[种子列表无返回]");
+                Log.error("芭芭农场🔄换种失败[种子列表无返回]");
                 return false;
             }
             JSONObject listRoot;
@@ -254,24 +254,24 @@ public final class OrchardChangeSeed {
                 listRoot = new JSONObject(listResp);
             } catch (Throwable t) {
                 lastFailTime = System.currentTimeMillis();
-                Log.farm("芭芭农场🔄换种失败[种子列表解析失败]");
+                Log.error("芭芭农场🔄换种失败[种子列表解析失败]");
                 return false;
             }
             String listRet = firstRet(listRoot);
             if (!listRet.isEmpty() && !listRet.startsWith("SUCCESS")) {
                 lastFailTime = System.currentTimeMillis();
-                Log.farm("芭芭农场🔄换种失败[列表:" + listRet + "]");
+                Log.error("芭芭农场🔄换种失败[列表:" + listRet + "]");
                 return false;
             }
             JSONArray seedList = findArray(listRoot, "seedList", 0);
             if (seedList == null || seedList.length() == 0) {
                 lastFailTime = System.currentTimeMillis();
-                Log.farm("芭芭农场🔄换种失败[可换种子为空]");
+                Log.error("芭芭农场🔄换种失败[可换种子为空]");
                 return false;
             }
             int restChance = findInt(listRoot, "restChangeCount", 0);
             if (restChance == 0 && listRoot.toString().contains("restChangeCount")) {
-                Log.farm("芭芭农场🔄换种跳过[今日换种机会已用完]");
+                Log.i("芭芭农场🔄换种跳过[今日换种机会已用完]");
                 Status.flagToday(FLAG_NO_CHANCE);
                 return false;
             }
@@ -329,7 +329,7 @@ public final class OrchardChangeSeed {
             }
             if (targetCode.isEmpty()) {
                 lastFailTime = System.currentTimeMillis();
-                Log.farm("芭芭农场🔄换种失败[列表无目标档位种子]");
+                Log.error("芭芭农场🔄换种失败[列表无目标档位种子]");
                 return false;
             }
 
@@ -343,13 +343,13 @@ public final class OrchardChangeSeed {
             dump("pop.resp seed=" + targetCode, popResp);
             if (popResp == null) {
                 lastFailTime = System.currentTimeMillis();
-                Log.farm("芭芭农场🔄换种失败[弹窗无返回]");
+                Log.error("芭芭农场🔄换种失败[弹窗无返回]");
                 return false;
             }
             String popRet = firstRet(new JSONObject(popResp));
             if (!popRet.isEmpty() && !popRet.startsWith("SUCCESS")) {
                 lastFailTime = System.currentTimeMillis();
-                Log.farm("芭芭农场🔄换种失败[弹窗:" + popRet + "]");
+                Log.error("芭芭农场🔄换种失败[弹窗:" + popRet + "]");
                 return false;
             }
 
@@ -358,7 +358,7 @@ public final class OrchardChangeSeed {
             dump("change.resp seed=" + targetCode, changeResp);
             if (changeResp == null) {
                 lastFailTime = System.currentTimeMillis();
-                Log.farm("芭芭农场🔄换种失败[执行无返回]");
+                Log.error("芭芭农场🔄换种失败[执行无返回]");
                 return false;
             }
             JSONObject changeRoot = new JSONObject(changeResp);
@@ -366,7 +366,7 @@ public final class OrchardChangeSeed {
             if (!isSucceed(changeRoot) || (!changeRet.isEmpty() && !changeRet.startsWith("SUCCESS"))) {
                 lastFailTime = System.currentTimeMillis();
                 String msg = changeRet.isEmpty() ? changeRoot.optString("resultDesc", "未知错误") : changeRet;
-                Log.farm("芭芭农场🔄换种失败[" + msg + "]");
+                Log.error("芭芭农场🔄换种失败[" + msg + "]");
                 return false;
             }
 

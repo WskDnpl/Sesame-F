@@ -30,7 +30,7 @@ public final class GoldenBeansSupport {
         try {
             return new JSONObject(response);
         } catch (Exception e) {
-            Log.goldenBeans("金豆夺宝响应解析失败：" + response);
+            Log.error("金豆夺宝响应解析失败：" + response);
             return null;
         }
     }

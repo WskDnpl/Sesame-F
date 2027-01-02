@@ -725,7 +725,7 @@ public class Log {
 
     /**
      * 模块收尾汇总：按当前线程所属模块（{@link #MODULE_TAG}）路由到对应的分类文件。
-     * <p>用于 {@code ModelTask} 在模块 run() 结束后打「本轮完成 / 本轮无操作」，是各模块结果汇总的
+     * <p>用于 {@code ModelTask} 在模块 run() 结束后固定打「✅本轮完成」，是各模块每轮结果汇总的
      * 唯一入口——新增模块只要在 {@code ModelGroup} 里给了 code，这里自动选对分类文件。
      * <p>路由：森林/物种/保护/海洋（FOREST/SPECIES/PROTECT/OCEAN）→ forest；庄园/新村/农场（FARM/STALL/ORCHARD）→ farm；
      * 金豆（GOLDENBEANS）→ goldenBeans；其余（运动/会员/经营/AI/其他）→ other。

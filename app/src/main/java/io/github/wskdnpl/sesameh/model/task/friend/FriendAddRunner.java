@@ -795,7 +795,7 @@ public final class FriendAddRunner {
                     state.put(STATE_FAILED, failed);
                     state.put(STATE_LAST_ERROR, result.describe());
                     saveState(state);
-                    Log.forest("⚠️ " + c.displayName + " · " + c.sourceLabel + " · " + brief(result.describe())
+                    Log.error("⚠️ " + c.displayName + " · " + c.sourceLabel + " · " + brief(result.describe())
                             + " · 今日失败 " + failed + "/" + failLimit);
                     Log.debug("加好友失败 target=" + c.userId + " " + result.describe());
                     if (failed >= failLimit) {

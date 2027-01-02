@@ -235,8 +235,8 @@ class MiuixMainActivity : MiuixBaseActivity() {
             }
             runTypeProbeTimes++
             if (runTypeProbeTimes >= MAX_RUN_TYPE_PROBE_TIMES) {
-                // 连续探测均无激活证据才落定；框架一次 IPC 失败或宿主慢回包不会触发降级闪烁。
-                Log.i("探活#" + MAX_RUN_TYPE_PROBE_TIMES + " 次未收到状态回包，判定未连接（支付宝可能没在运行）")
+                // 等待窗口内无激活证据即落定；迟到的宿主回包仍会覆盖为已激活，不会造成永久误判。
+                Log.i("探活#" + (MAX_RUN_TYPE_PROBE_TIMES * PROBE_INTERVAL_MS / 1000) + " 秒未收到状态回包，判定未连接（支付宝可能没在运行）")
                 ViewAppInfo.setRunTypeByCode(RunType.DISABLE.getCode())
                 frameworkName = "未连接（先打开支付宝）"
                 frameworkInjection = null
@@ -245,15 +245,18 @@ class MiuixMainActivity : MiuixBaseActivity() {
                 return@Runnable
             }
             sendQueryBroadcast()
-            handler.postDelayed(titleRunner, 3000)
+            handler.postDelayed(titleRunner, PROBE_INTERVAL_MS)
         }
     }
 
     companion object {
         private const val UI_STATE_PREFS = "sesame_f_ui_state"
 
-        /** 最多探测次数:每次间隔 3 秒,共约 15 秒,覆盖 XposedService 冷启动绑定晚于 Activity 的情况 */
-        private const val MAX_RUN_TYPE_PROBE_TIMES = 5
+        /** 探活间隔与总等待：3 秒后仍未收到宿主状态回包即判定未连接 */
+        private const val PROBE_INTERVAL_MS = 3000L
+
+        /** 最多探测次数:1 次等待,即 3 秒内等宿主回包 */
+        private const val MAX_RUN_TYPE_PROBE_TIMES = 1
 
         /** 令牌无效时补配对的最小间隔,避免回包被伪造时频繁配对 */
         private const val TOKEN_REPAIR_INTERVAL_MS = 10_000L
@@ -474,7 +477,7 @@ class MiuixMainActivity : MiuixBaseActivity() {
             }
         }, "run-type-probe").start()
         sendQueryBroadcast()
-        handler.postDelayed(titleRunner, 3000)
+        handler.postDelayed(titleRunner, PROBE_INTERVAL_MS)
     }
 
     /**
